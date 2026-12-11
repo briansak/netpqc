@@ -599,6 +599,29 @@ advisory:
         traffic paths, monitor it for weak cryptography, and plan its
         replacement.
 
+# Dated policy changes outside the cryptography grade, shown as findings that never change a
+# tier (evaluators/trust_notices.py). Check the sources before changing a date: these are
+# announced plans, not standards.
+trust_notices:
+  chrome_p256_ca:
+    title: Chrome plans to stop trusting certificate chains with an ECDSA P-256 CA key
+    effective: 2027-03-15
+    sources:
+      - https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o
+      - https://blog.google/security/keeping-https-connections-safe-in-chrome/
+    summary: >-
+      Chrome plans to block TLS certificates whose chain to a Chrome Root Store root has a CA
+      certificate (root, intermediate or cross-certificate) with an ECDSA P-256 key. It applies
+      to every such certificate, whenever it was issued or expires. A leaf certificate with a
+      P-256 key is not affected, and neither is a private PKI that does not chain to a Chrome
+      Root Store root. netpqc holds no trust store, so it cannot tell which case a chain is.
+    remediation: >-
+      For {listeners}: ask the CA or hosting provider for a replacement certificate whose whole
+      chain has no P-256 CA key (the Chrome announcement recommends P-384, or RSA of at least
+      3072 bits), and install it with its full chain before the date above. Renewing from the
+      same P-256 CA does not fix this. If the certificate comes from a private CA that browsers
+      do not trust by default, this notice does not apply.
+
 # CycloneDX 1.6 CBOM algorithm descriptions (reports/cbom.py), by algorithm
 # name: Python regex, case-insensitive, first match wins. Security levels are
 # omitted where not defined. classical = bits of classical security;

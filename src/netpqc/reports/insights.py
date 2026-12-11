@@ -26,7 +26,7 @@ from netpqc.api.schemas import (
     TlsTelemetry,
 )
 from netpqc.core.observations import CHAIN_STATUS_LABELS, ProbeStep
-from netpqc.db.models import CnsaTier, EvalStandard, MatrixPillar
+from netpqc.db.models import CnsaTier, EvalStandard, MatrixPillar, PQCStatus
 from netpqc.evaluators.cnsa2 import rate_certificate_key
 from netpqc.evaluators.support import (
     SUPPORT_FIX,
@@ -35,7 +35,8 @@ from netpqc.evaluators.support import (
     SupportGroup,
     describe_group,
 )
-from netpqc.standards import Catalog
+from netpqc.evaluators.trust_notices import CHROME_P256_CODE, CHROME_P256_NOTICE
+from netpqc.standards import Catalog, default_catalog
 from netpqc.standards.catalog import Rating
 
 # readiness slug -> label; also the donut and legend order
@@ -196,6 +197,33 @@ class Headline:
     narrative: list[str]
 
 
+def _chrome_p256_lines(hosts: Sequence[ReportHost]) -> list[str]:
+    """One line when hosts serve a chain with a P-256 CA key (Chrome's announced block)."""
+    notice = default_catalog().trust_notices.get(CHROME_P256_NOTICE)
+    if notice is None:
+        return []
+    certain = likely = 0
+    for host in hosts:
+        found = [f for f in host.findings if f.finding_code == CHROME_P256_CODE]
+        if found:
+            if any(f.pqc_status is PQCStatus.VULNERABLE for f in found):
+                certain += 1
+            else:
+                likely += 1
+    if not certain + likely:
+        return []
+    total = certain + likely
+    date = f"{notice.effective:%B} {notice.effective.day}, {notice.effective.year}"
+    line = (
+        f"{total} host{'s' if total != 1 else ''} serve{'' if total != 1 else 's'} a certificate "
+        f"chain with an ECDSA P-256 CA key, which Chrome plans to block from {date} "
+        "if it leads to a publicly trusted root"
+    )
+    if likely:
+        line += f" ({likely} only probable: the issuing CA was not sent)"
+    return [line + "."]
+
+
 def headline(
     report: ScanReport,
     cards: list[ReadinessCard],
@@ -231,6 +259,7 @@ def headline(
             f"{isolation} host{'s' if isolation != 1 else ''} cannot be upgraded and "
             "should be isolated (CSA Action 6)."
         )
+    narrative += _chrome_p256_lines(report.hosts if hosts is None else hosts)
     if unrated:
         narrative.append(
             f"{unrated} host{'s' if unrated != 1 else ''} not rated "

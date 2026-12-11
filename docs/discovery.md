@@ -61,8 +61,16 @@ attempted once: a refusal is reported and not retried (see
 NETCONF and RESTCONF read standard YANG data: ietf-system, ietf-keystore and
 ietf-crypto-types (certificates), ietf-netconf-server / ietf-restconf-server
 with the ietf-ssh-server and ietf-tls-server groupings (algorithms, TLS
-versions, cipher suites), openconfig-system, openconfig-lldp and
-ieee802-dot1ab-lldp. Extraction matches the standard leaf names anywhere in the
+versions, cipher suites), openconfig-system, openconfig-platform (the chassis
+gives the model and serial number; its software version gives the OS name and
+version, which a Cisco device sends as a whole banner and the collector splits),
+openconfig-lldp and ieee802-dot1ab-lldp. From `openconfig-system` and
+`ietf-system` only the host name is requested (`config` and `state`, or the
+`hostname` leaf): the whole containers also carry local user accounts with
+password hashes and the process table. Which of these a device implements
+varies a lot: a Catalyst 9200CX advertised only the OpenConfig modules, so NETCONF
+and RESTCONF gave it identity (host name, model, serial, OS) but no algorithms or
+certificates, and `ssh_probe` and `tls_probe` supply those. Extraction matches the standard leaf names anywhere in the
 tree, so vendor models that reuse them are understood too. NETCONF uses the
 same host key trust as the CLI collector (unknown keys accepted, as on lab
 devices). Device XML with a DTD or entity declarations is refused, and

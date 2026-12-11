@@ -69,9 +69,9 @@ Please look hardest at these, and say so in your report if one misbehaves:
 
 | Area | State in 0.1 |
 | --- | --- |
-| Cisco IOS and IOS-XE CLI collector | Built from Cisco documentation and sample output. The single-attempt login and the enable-secret refusal added in 0.1 have only run against fake sessions. Please report the device model and software version with anything odd. |
+| Cisco IOS and IOS-XE CLI collector | Built from Cisco documentation and sample output, then run against a live virtual Catalyst 9000 (IOS-XE 17.15.01) and a physical Catalyst 9200CX (IOS-XE 26.02.01), both with password login: platform facts, SNMP and TACACS+ settings, the trust anchor and boot measurements, and the single-attempt login matched the devices. **Not yet seen**: other Catalyst families and older IOS, the enable-secret refusal, and any hardware where Secure Boot can be read directly. Please report the device model and software version with anything odd. |
 | Linux login collector | Run on one live host (ZimaOS, non-root). Other distributions and package managers are untested. |
-| NETCONF and RESTCONF | Tested with fake sessions only. |
+| NETCONF and RESTCONF | Run against one live Catalyst 9200CX (IOS-XE 26.02.01, self-signed HTTPS certificate, so `NETPQC_RESTCONF_VERIFY_TLS=false`): both log in and return the host name, model, serial and OS version. That switch implements no YANG model with SSH or TLS algorithms or certificates, so those paths (keystore, `ietf-netconf-server`, `ietf-restconf-server`) are still tested with fake sessions only. |
 | Redfish (BMCs) | Tested with fake responses only, including the refused-login path. |
 | SNMP detection and LLDP/CDP crawl | Tested with fake responses only. |
 | IKEv2 probe | Tested against a local responder. Real VPN gateways may rate-limit or log it. |

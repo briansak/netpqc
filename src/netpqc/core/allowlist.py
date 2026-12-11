@@ -17,6 +17,8 @@ READ_ONLY_COMMANDS: frozenset[str] = frozenset(
         "show ip ssh",
         "show crypto key mypubkey rsa",
         "show software authenticity running",
+        "show platform integrity",
+        "show platform hardware authentication status",
         "show cdp neighbors detail",
         "show lldp neighbors detail",
         # Protocols read from configuration. The filtered running-config output can

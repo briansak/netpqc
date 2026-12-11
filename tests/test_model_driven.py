@@ -290,3 +290,100 @@ def test_restconf_allowlist(method: str, path: str, allowed: bool) -> None:
     else:
         with pytest.raises(CommandNotAllowedError):
             ensure_read_only_restconf(method, path)
+
+
+# -- openconfig-platform: model, serial and OS from a device with no ietf-system -----------
+
+PLATFORM_NS = "http://openconfig.net/yang/platform"
+IOSXE_BANNER = (
+    "Cisco IOS Software [IOSXE], Catalyst L3 Switch Software (CAT9K_LITE_IOSXE), "
+    "Version 26.02.1, RELEASE SOFTWARE (fc3)"
+)
+# Shaped like what a Catalyst 9200CX returned: the chassis names its part, ports repeat the
+# software banner and fill the other fields with "NULL".
+CATALYST_COMPONENTS = f"""
+  <components xmlns="{PLATFORM_NS}">
+    <component><name>Switch1</name><state><name>Switch1</name>
+      <type xmlns:t="http://openconfig.net/yang/platform-types">t:CHASSIS</type>
+      <part-no>C9200CX-12P-2X2G</part-no><serial-no>FJC0000TEST</serial-no>
+      <software-version>{IOSXE_BANNER}</software-version></state></component>
+    <component><name>GigabitEthernet1/0/1</name><state>
+      <type xmlns:t="http://openconfig.net/yang/platform-types">t:PORT</type>
+      <part-no>NULL</part-no><serial-no>NULL</serial-no>
+      <software-version>Cisco IOS Software [IOSXE], Version 99.9.9, RELEASE SOFTWARE
+      </software-version></state></component>
+  </components>"""
+
+
+def _collect(data: Mapping[str, str], vendor: str | None = None):  # type: ignore[no-untyped-def]
+    server = FakeNetconf(data)
+    result = NetconfCollector(channel_factory=lambda *_: server).collect("192.0.2.1", CREDS, vendor)
+    return result, server
+
+
+def test_platform_components_give_model_serial_and_os() -> None:
+    result, _ = _collect({"components": CATALYST_COMPONENTS})
+    platform = result.platform
+    assert platform is not None
+    assert platform.vendor == "cisco"  # named by the banner; no hint needed
+    assert (platform.os_name, platform.os_version) == ("IOS-XE", "26.02.1")  # not the port's 99.9.9
+    assert (platform.model, platform.serial_number) == ("C9200CX-12P-2X2G", "FJC0000TEST")
+
+
+def test_a_bare_software_version_is_kept_and_the_os_component_wins() -> None:
+    components = f"""
+      <components xmlns="{PLATFORM_NS}">
+        <component><name>chassis</name><state>
+          <type xmlns:t="x">t:CHASSIS</type><part-no>DCS-7050</part-no>
+          <software-version>fw-1.0</software-version></state></component>
+        <component><name>os</name><state>
+          <type xmlns:t="x">t:OPERATING_SYSTEM</type>
+          <software-version>4.32.1F</software-version></state></component>
+      </components>"""
+    result, _ = _collect({"components": components}, vendor="arista")
+    assert result.platform is not None
+    assert (result.platform.os_name, result.platform.os_version) == (None, "4.32.1F")
+    assert result.platform.model == "DCS-7050"
+
+
+def test_placeholder_values_are_not_reported() -> None:
+    components = f"""
+      <components xmlns="{PLATFORM_NS}"><component><name>c</name><state>
+        <type xmlns:t="x">t:CHASSIS</type><part-no>NULL</part-no><serial-no>NULL</serial-no>
+      </state></component></components>"""
+    result, _ = _collect({"components": components})
+    assert result.platform is None  # nothing usable was reported
+
+
+# -- ask for only what is used --------------------------------------------------------------
+
+
+def test_netconf_does_not_ask_for_user_accounts_or_the_process_table() -> None:
+    _, server = _collect({"components": CATALYST_COMPONENTS, "system": DATA["system"]})
+    requests = [r.decode() for r in server.raw[1:]]
+    oc_system = next(r for r in requests if OPENCONFIG_SYSTEM in r)
+    assert "<config/><state/>" in oc_system
+    ietf_system = next(
+        r
+        for r in requests
+        if 'xmlns="urn:ietf:params:xml:ns:yang:ietf-system"' in r and "<system " in r
+    )
+    assert "<hostname/>" in ietf_system
+    # Neither whole container is requested: both hold local users and secrets.
+    assert not any(re.search(r'<system xmlns="[^"]+"/>', r) for r in requests)
+
+
+def test_restconf_asks_for_the_narrowed_paths() -> None:
+    urls: list[str] = []
+
+    def http_get(url: str, headers: Mapping[str, str], timeout: float) -> tuple[int, bytes]:
+        urls.append(url.split(":443", 1)[1])
+        return 404, b""
+
+    RestconfCollector(http_get=http_get).collect("192.0.2.1", CREDS)
+    assert "/restconf/data/openconfig-system:system/config" in urls
+    assert "/restconf/data/openconfig-system:system/state" in urls
+    assert "/restconf/data/ietf-system:system/hostname" in urls
+    assert "/restconf/data/openconfig-platform:components" in urls
+    assert "/restconf/data/openconfig-system:system" not in urls
+    assert "/restconf/data/ietf-system:system" not in urls

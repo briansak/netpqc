@@ -84,6 +84,11 @@ from netpqc.evaluators.support import (
     worst_support,
 )
 from netpqc.evaluators.support import remediation as support_remediation
+from netpqc.evaluators.trust_notices import (
+    chrome_p256_finding,
+    chrome_p256_hits,
+    chrome_p256_note,
+)
 from netpqc.evaluators.vendor_path import vendor_path_notes
 from netpqc.rules import PlatformRules
 from netpqc.rules.versions import parse_tls_version
@@ -1439,6 +1444,13 @@ def evaluate_matrix(
     preferences = preference_checks(snapshot, standard, catalog)
     for preference in preferences:  # shown with the pillar; never changes a tier
         pillars[preference.pillar].notes.append(_preference_note(preference))
+    chrome_hits = chrome_p256_hits(snapshot)
+    chrome_notice = catalog.trust_notices.get("chrome_p256_ca")
+    if chrome_notice is not None and MatrixPillar.CERT_KEY in pillars:
+        for hit in chrome_hits:  # shown with the pillar; never changes a tier
+            pillars[MatrixPillar.CERT_KEY].notes.append(
+                chrome_p256_note(hit, chrome_notice.effective.isoformat())
+            )
     vendor_notes = vendor_path_notes(
         rules, snapshot.platform.os_version, {p: r.tier for p, r in pillars.items()}
     )
@@ -1525,6 +1537,9 @@ def evaluate_matrix(
         for p in preferences
         if p.status != "pqc_preferred"
     ]
+    chrome_finding = chrome_p256_finding(chrome_hits, standard, catalog)
+    if chrome_finding is not None:
+        findings.append(chrome_finding)
     return MatrixEvaluation(matrix=matrix, findings=findings)
 
 

@@ -19,7 +19,7 @@ from netpqc.evaluators._common import gated_status, require_rules, worst_status
 from netpqc.evaluators.findings import EvaluationResult, FindingDraft
 from netpqc.evaluators.gates import PILLAR_PLATFORM, GateResult
 
-_UNDETERMINED = "Could not determine {label}; needs real device sample."
+_UNDETERMINED = "Could not determine {label} from what the device reported."
 
 
 def _finding(

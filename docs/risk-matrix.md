@@ -100,6 +100,33 @@ non-compliant options and the fix for each group, and the same chips on each pro
 has `support` per host and per pillar with `support_groups`, plus `symmetric`; the CSV has
 `support` and `support_details`; the CBOM lists every accepted suite per TLS version.
 
+### Dated trust notices: Chrome and P-256 CA keys
+
+Some deadlines come from outside the cryptography grade. The first one netpqc reports is Chrome's
+announced block, from **2027-03-15**, of TLS certificates whose chain to a Chrome Root Store root
+has a CA certificate (root, intermediate or cross-certificate) with an ECDSA P-256 key. A leaf
+with a P-256 key is not affected, and the date applies whenever the certificate was issued. The
+sources are the Chrome Root Program announcement on the CCADB mailing list (2026-12-03) and the
+Chrome blog post "Keeping HTTPS Connections Safe in Chrome"; both URLs are in the catalog and in
+the finding's evidence. This is an announced plan, so check it before relying on the date.
+
+The finding `CHROME_P256_CA_DISTRUST` (certificate pillar, TLS, tagged TNFL and CSA Action 4)
+is raised once per host and lists every listener it applies to:
+
+| Confidence | Seen | Status |
+|---|---|---|
+| certain | A CA certificate the server sent (intermediate or root) has an ECDSA P-256 key | `VULNERABLE` (severity high) |
+| probable | The server did not send its issuing CA, but the last certificate it sent is signed with ECDSA and SHA-256, which a P-256 CA produces | `UPGRADABLE` (severity medium) |
+
+Self-signed certificates and chains with only P-384, RSA or other CA keys produce nothing. Two
+limits are stated in every finding: netpqc holds no trust store, so it cannot tell a publicly
+trusted chain from a private PKI, and **private PKIs are not blocked by Chrome**; and a
+"probable" result is a hint from the signature, not proof. The finding adds no tier effect of
+its own (a P-256 CA a server sends is already rated in `cert_key`, see
+[Discovery](discovery.md)). It adds a note to the certificate pillar, appears in "What to fix"
+with the replacement advice (a chain with P-384 or RSA of at least 3072 bits, installed before
+the date), and adds a line to the report headline. The date, text and sources are `trust_notices` in `catalog.yaml`.
+
 ### Protocols read from configuration
 
 Some protocols are invisible on the wire: BGP authentication, SNMPv3, MACsec, RADIUS and
@@ -123,7 +150,22 @@ vocabulary (`config_protocols` in `catalog.yaml`) is `snmp` (version, level, aut
 host, the JSON has `config_protocols` and `protocol_details`, and the CSV has
 `protocol_details`.
 
-#### What the Cisco collector reads
+#### What the Cisco collector reads for Secure Boot and the trust anchor
+
+| Fact | Command | Rule |
+| --- | --- | --- |
+| Hardware trust anchor | `show platform hardware authentication status` | every switch `Passed`: present; any `Not Available`: missing; anything else: unknown |
+| Secure Boot | `show platform integrity` with the trust anchor above | no command states it, so it is derived: **present** when the hardware passed authentication and the platform reports boot measurements; **missing** when it shows no measurements (`failed to get ...`) and no hardware authentication; anything in between stays unknown |
+| Image signature | `show software authenticity running` | signature details are read; whether the signature is valid is not verified, so it stays unknown. A device that reports the command unavailable is noted as such |
+
+`Not Available` and the `failed to get ...` lines were captured from a virtual Catalyst 9000
+(C9KV, IOS-XE 17.15.01), which has no trust anchor, so such a device is rated as lacking
+Secure Boot and a trust anchor. `Passed` and real boot hashes were captured from a physical
+Catalyst 9200CX (IOS-XE 26.02.01), which is rated as having a trust anchor and Secure Boot. Other platforms may word these differently; anything the parser does not
+recognize is left unknown rather than guessed. A command the device rejects is noted and
+skipped.
+
+#### What the Cisco collector reads for protocols
 
 The Cisco IOS / IOS-XE collector reads these over SSH, with fixed read-only `show`
 commands (all on the allowlist):

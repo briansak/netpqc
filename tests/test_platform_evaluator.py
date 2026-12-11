@@ -34,7 +34,6 @@ def test_cisco_mock_boot_is_unknown_not_ready(gate_for: GateFactory) -> None:
     for finding in result.findings:
         assert finding.pqc_status is PQCStatus.UNKNOWN
         assert finding.severity is Severity.MEDIUM
-        assert "needs real device sample" in finding.description
         assert finding.description.startswith("Could not determine")
 
 

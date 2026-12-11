@@ -67,9 +67,19 @@ DATA_SOURCES: tuple[tuple[str, str, str], ...] = (
     ("ietf-netconf-server", "urn:ietf:params:xml:ns:yang:ietf-netconf-server", "netconf-server"),
     ("ietf-restconf-server", "urn:ietf:params:xml:ns:yang:ietf-restconf-server", "restconf-server"),
     ("openconfig-system", "http://openconfig.net/yang/system", "system"),
+    ("openconfig-platform", "http://openconfig.net/yang/platform", "components"),
     ("openconfig-lldp", "http://openconfig.net/yang/lldp", "lldp"),
     ("ieee802-dot1ab-lldp", "urn:ieee:std:802.1AB:yang:ieee802-dot1ab-lldp", "lldp"),
 )
+
+# Children to ask for instead of the whole container. openconfig-system:system also holds the
+# local users with their password hashes and the full process table (a Catalyst 9200CX sent
+# both, and took 25 to 36 seconds to answer), and ietf-system:system holds user passwords.
+# The scanner needs only the host name from these, so it does not request the rest.
+NARROWED: dict[tuple[str, str], tuple[str, ...]] = {
+    ("openconfig-system", "system"): ("config", "state"),
+    ("ietf-system", "system"): ("hostname",),
+}
 
 
 class UnsafeDocumentError(CollectorError):
@@ -180,6 +190,60 @@ def _all(node: Node, names: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(_identity(t) for n in names for t in node.texts(n)))
 
 
+_PLACEHOLDERS = {"", "null", "n/a", "unknown", "none"}
+
+
+def _real(text: str | None) -> str | None:
+    """A value a device actually reported: some fill empty fields with 'NULL'."""
+    return None if text is None or text.strip().lower() in _PLACEHOLDERS else text.strip()
+
+
+def _chassis(root: Node) -> Node | None:
+    """The first openconfig-platform CHASSIS component that names its part."""
+    for component in root.iter("component"):
+        if (component.first_text("type") or "").endswith("CHASSIS") and _real(
+            component.first_text("part-no")
+        ):
+            return component
+    return None
+
+
+def _software_version(root: Node, chassis: Node | None) -> str | None:
+    """The device's software version text: an OPERATING_SYSTEM component first, then the
+    chassis. Other components (ports, sensors) repeat it, so the first match anywhere in the
+    tree is only used when the device sent no platform components at all."""
+    components = list(root.iter("component"))
+    for component in (
+        next(
+            (c for c in components if (c.first_text("type") or "").endswith("OPERATING_SYSTEM")),
+            None,
+        ),
+        chassis,
+    ):
+        if component is not None and (found := _real(component.first_text("software-version"))):
+            return found
+    return None if components else _real(root.first_text("software-version"))
+
+
+_DESCRIBED_VERSION = re.compile(r"\bVersion ([\w.()]+)")
+
+
+def _split_software_version(text: str | None) -> tuple[str | None, str | None]:
+    """OS name and version from a software-version value.
+
+    Cisco sends a whole banner ("Cisco IOS Software [IOSXE], Catalyst L3 Switch Software
+    (CAT9K_LITE_IOSXE), Version 26.02.1, RELEASE SOFTWARE (fc3)"); other makers send a bare
+    version, which is kept as it is.
+    """
+    if not text:
+        return None, None
+    found = _DESCRIBED_VERSION.search(text)
+    name = None
+    if "Cisco IOS" in text:
+        name = "IOS-XE" if re.search(r"IOS[ -]?XE", text) else "IOS"
+    return name, found.group(1) if found else text
+
+
 def _certificates(node: Node, notes: list[str]) -> list[CertificateInfo]:
     certs: list[CertificateInfo] = []
     for text in node.texts("cert-data") + node.texts("cert"):
@@ -217,14 +281,23 @@ def extract(documents: Sequence[Node], source: str, vendor: str | None = None) -
     root = Node("root", "", list(documents))
     result = ModelDrivenResult(source=source)
 
-    os_name = root.first_text("os-name")
-    os_version = root.first_text("os-version", "software-version")
+    chassis = _chassis(root)
+    software = _software_version(root, chassis)
+    described_name, described_version = _split_software_version(software)
+    os_name = root.first_text("os-name") or described_name
+    os_version = root.first_text("os-version") or described_version
     hostname = root.first_text("hostname")
-    if os_name or os_version or hostname:
-        detected = vendor or vendor_from_sys_descr(os_name) or "unknown"
+    model = root.first_text("machine") or (
+        _real(chassis.first_text("part-no")) if chassis else None
+    )
+    serial = _real(chassis.first_text("serial-no")) if chassis else None
+    if os_name or os_version or hostname or model or serial:
+        detected = (
+            vendor or vendor_from_sys_descr(os_name) or vendor_from_sys_descr(software) or "unknown"
+        )
         result.platform = PlatformInfo(
             vendor=detected, hostname=hostname, os_name=os_name, os_version=os_version,
-            model=root.first_text("machine"),
+            model=model, serial_number=serial,
         )  # fmt: skip
 
     kex = _all(root, ("key-exchange-alg", "key-exchange-algorithms", "kex-algorithms"))
@@ -430,10 +503,15 @@ class NetconfSession:
             raise CollectorError(f"NETCONF {operation} failed: {message}")
         return reply
 
-    def get(self, namespace: str, container: str) -> Node:
-        return self.rpc(
-            "get", f'<filter type="subtree"><{container} xmlns="{namespace}"/></filter>'
+    def get(self, namespace: str, container: str, select: Sequence[str] = ()) -> Node:
+        """<get> of one container, or only the named children of it (a subtree filter)."""
+        wanted = "".join(f"<{child}/>" for child in select)
+        body = (
+            f'<{container} xmlns="{namespace}">{wanted}</{container}>'
+            if wanted
+            else f'<{container} xmlns="{namespace}"/>'
         )
+        return self.rpc("get", f'<filter type="subtree">{body}</filter>')
 
     def close(self) -> None:
         try:
@@ -468,7 +546,8 @@ class NetconfCollector:
             session.hello()
             for module, namespace, container in DATA_SOURCES:
                 try:
-                    documents.append(session.get(namespace, container))
+                    select = NARROWED.get((module, container), ())
+                    documents.append(session.get(namespace, container, select))
                 except CollectorError as exc:
                     notes.append(f"{module}:{container} not available ({exc})")
         finally:
@@ -532,8 +611,17 @@ class RestconfCollector:
         documents: list[Node] = []
         notes: list[str] = []
         seen: set[str] = set()
-        for module, _, container in DATA_SOURCES:
-            path = ensure_read_only_restconf("GET", f"/restconf/data/{module}:{container}")
+        requests = [
+            (f"{module}:{container}", f"/restconf/data/{module}:{container}{suffix}")
+            for module, _, container in DATA_SOURCES
+            for suffix in (
+                [f"/{child}" for child in NARROWED[(module, container)]]
+                if (module, container) in NARROWED
+                else [""]
+            )
+        ]
+        for label, wanted in requests:
+            path = ensure_read_only_restconf("GET", wanted)
             if path in seen:
                 continue
             seen.add(path)
@@ -551,9 +639,9 @@ class RestconfCollector:
                     f"{credentials.username!r}; the login is not retried"
                 )
             if status != 200 or not body:
-                notes.append(f"{module}:{container} not available (HTTP {status})")
+                notes.append(f"{label} not available (HTTP {status})")
                 continue
-            documents.append(parse_json(body, container))
+            documents.append(parse_json(body, label))
         result = extract(documents, SOURCE_RESTCONF, vendor)
         result.notes = notes + result.notes
         return result

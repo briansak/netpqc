@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from datetime import date
 from functools import lru_cache
 from importlib import resources
 from pathlib import Path
@@ -117,6 +118,20 @@ class Deprecation(_Model):
     action: ActionNumber
     threat_vector: ThreatVector
     title: str
+    remediation: str
+
+
+class TrustNotice(_Model):
+    """A dated policy change outside the cryptography grade (for example a browser's plan to
+    stop trusting a kind of CA key). Reported as a finding that never changes a tier.
+
+    ``remediation`` may use ``{listeners}``.
+    """
+
+    title: str
+    effective: date
+    sources: list[str] = Field(min_length=1)
+    summary: str
     remediation: str
 
 
@@ -260,6 +275,7 @@ class Catalog(_Model):
     ike_transforms: dict[str, IkeTransform] = Field(default_factory=dict)
     management_protocols: dict[str, Entry] = Field(default_factory=dict)
     config_protocols: ConfigProtocols | None = None
+    trust_notices: dict[str, TrustNotice] = Field(default_factory=dict)
     remediation: dict[str, dict[str, str]]
     advisory: Advisory
     cbom: Cbom

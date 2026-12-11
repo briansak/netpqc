@@ -276,6 +276,47 @@ def parse_cdp_neighbors_detail(output: str) -> list[Neighbor]:
     return neighbors
 
 
+_PROCESS_UNAVAILABLE = re.compile(r"not responding or is otherwise unavailable", re.IGNORECASE)
+_LONG_HEX = re.compile(r"\b[0-9a-fA-F]{32,}\b")
+_MAINBOARD_AUTH = re.compile(r"^\s*Mainboard Authentication\s*:\s*(\S.*?)\s*$", re.MULTILINE)
+
+
+def parse_platform_integrity(output: str) -> bool | None:
+    """Did ``show platform integrity`` report boot measurements?
+
+    True when the output carries boot hashes (long hex values); False when the platform says
+    it failed to read them ("Boot 0 hash: failed to get boot 0 hash", seen on a virtual
+    Catalyst 9000); None when the output is neither (not understood: nothing is concluded).
+    """
+    if _LONG_HEX.search(output):
+        return True
+    if re.search(r"failed to get", output, re.IGNORECASE):
+        return False
+    return None
+
+
+def parse_hardware_authentication(output: str) -> bool | None:
+    """Hardware (trust anchor) authentication from ``show platform hardware authentication
+    status``: True when every switch reports "Passed", False when any reports "Not Available",
+    None for anything else (including a stack that mixes other values), so nothing is guessed.
+
+    "Not Available" was captured from a virtual Catalyst 9000 (C9KV) and "Passed" from a
+    physical Catalyst 9200CX, both on IOS-XE; other platforms may word it differently.
+    """
+    values = [v.lower() for v in _MAINBOARD_AUTH.findall(output)]
+    if not values:
+        return None
+    if any(v == "not available" for v in values):
+        return False
+    if all(v == "passed" for v in values):
+        return True
+    return None
+
+
+# ---------------------------------------------------------------------------
+# (continued) Software authenticity
+
+
 def parse_software_authenticity(output: str) -> BootIntegrity:
     """Parse ``show software authenticity running`` output."""
 
@@ -285,6 +326,12 @@ def parse_software_authenticity(output: str) -> BootIntegrity:
 
     signature = field("Signature Algorithm")
     if signature is None:
+        if _PROCESS_UNAVAILABLE.search(output):
+            # Seen on a virtual Catalyst 9000 (IOS-XE 17.15.1): the command exists but the
+            # process behind it does not run.
+            return BootIntegrity(
+                notes=["The device reported 'show software authenticity running' unavailable."]
+            )
         return BootIntegrity(
             notes=["Image signature details were not found in 'show software authenticity'."]
         )
@@ -460,21 +507,55 @@ class CiscoCollector(BaseCollector):
             notes.append("RSA host key size could not be determined.")
         return bits
 
-    def get_boot_integrity(self) -> BootIntegrity:
+    def _try(self, command: str, notes: list[str]) -> str | None:
+        """Output of ``command``, or None (with a note) when the device rejects it."""
         try:
-            result = parse_software_authenticity(self._run("show software authenticity running"))
+            return self._run(command)
         except CollectorCommandError:
-            # Not every platform or release supports this command.
-            result = BootIntegrity(
-                notes=["'show software authenticity running' is not supported on this device."]
+            # Not every platform or release supports every command.
+            notes.append(f"'{command}' is not supported on this device.")
+            return None
+
+    def get_boot_integrity(self) -> BootIntegrity:
+        notes: list[str] = []
+        authenticity = self._try("show software authenticity running", notes)
+        if authenticity is None:
+            result = BootIntegrity()
+        else:
+            result = parse_software_authenticity(authenticity)
+
+        # Trust anchor: from the hardware authentication status only.
+        status = self._try("show platform hardware authentication status", notes)
+        if status is not None:
+            result.trust_anchor_present = parse_hardware_authentication(status)
+            if result.trust_anchor_present is None:
+                notes.append("Hardware authentication status was not understood; left unknown.")
+            elif not result.trust_anchor_present:
+                notes.append("The platform reports its hardware authentication as 'Not Available'.")
+
+        # Secure Boot: no command states it directly, so it is derived. Present when the
+        # hardware passed authentication and the platform reports boot measurements; missing
+        # when it gives neither. Anything in between (measurements without a passed trust
+        # anchor, or an anchor without measurements) stays unknown.
+        integrity = self._try("show platform integrity", notes)
+        measured = parse_platform_integrity(integrity) if integrity is not None else None
+        if measured is False and result.trust_anchor_present is False:
+            result.secure_boot_enabled = False
+            notes.append("'show platform integrity' returned no boot measurements.")
+        elif measured is True and result.trust_anchor_present is True:
+            result.secure_boot_enabled = True
+            notes.append(
+                "Secure Boot is read as present: hardware authentication passed and "
+                "'show platform integrity' reports boot measurements. No command states it "
+                "directly."
             )
-        # Secure Boot, trust anchor and signature validity need platform-specific
-        # commands (for example 'show platform integrity' on IOS-XE) and real
-        # device samples to parse; leave them unknown rather than guess.
-        result.notes.append(
-            "Secure Boot, trust anchor and image signature validity not collected; "
-            "reported as unknown."
-        )
+        elif measured is True:
+            notes.append(
+                "Boot measurements are present, but the trust anchor did not pass; Secure Boot "
+                "left unknown."
+            )
+        result.notes.extend(notes)
+        result.notes.append("Image signature validity is not verified; reported as unknown.")
         return result
 
     def get_neighbors(self) -> list[Neighbor]:

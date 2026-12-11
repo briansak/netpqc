@@ -4,6 +4,35 @@ All notable changes to netpqc are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change behavior.
 
+## [0.1.1] - 2026-12-11
+
+Found by running against two Cisco Catalyst switches (a virtual and a physical one) and
+corrected where the device disagreed with the collector.
+
+### Added
+
+- A finding for certificate chains with an ECDSA P-256 CA key, which Chrome plans to stop
+  trusting from 2027-03-15 (`CHROME_P256_CA_DISTRUST`). It says when the evidence is certain
+  (a P-256 CA was sent) or probable (the issuing CA was not sent but the leaf is signed with
+  ECDSA/SHA-256). It always notes that private PKIs are not affected, adds no tier effect of its
+  own, and adds a line to the report headline. The date and sources are catalog data
+  (`trust_notices`).
+- Cisco trust anchor and Secure Boot checks, from `show platform hardware authentication status`
+  and `show platform integrity` (both added to the read-only allowlist). Hardware authentication
+  that passes is read as a trust anchor; Secure Boot is read as present when that passes and the
+  platform reports boot measurements. Other combinations stay unknown.
+
+### Changed
+
+- NETCONF and RESTCONF also read `openconfig-platform`, so a device that implements no
+  `ietf-system` still reports its model, serial number, OS name and version. A Cisco
+  software-version banner is split into "IOS-XE" and the version.
+- NETCONF and RESTCONF no longer request all of `openconfig-system:system` or
+  `ietf-system:system`, which carry local accounts with password hashes and the process table.
+  They ask for the host name only, and replies are faster.
+- A Cisco device that reports `show software authenticity running` as unavailable is noted as
+  such, instead of as an unknown signature.
+
 ## [0.1.0] - 2026-12-11
 
 First public release. A point-in-time scanner: it runs when you start it and reports what it
