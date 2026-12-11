@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{ policy }}">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="netpqc {{ version }}">
+<link rel="icon" type="image/png" href="{{ logo }}">
+<title>NetPQC — scan #{{ view.report.scan.id }} report</title>
+<style>{{ style }}</style>
+</head>
+<body class="standalone">
+{{ icon_sprite() }}
+<header class="appbar">
+  <span class="brand"><img class="brand-logo" src="{{ logo }}" alt="" width="32" height="32"><span>NetPQC</span></span>
+  <span class="appbar-meta mono">Scan #{{ view.report.scan.id }} · {{ view.generated }}</span>
+  <span class="spacer"></span>
+  <button type="button" class="btn" data-print>{{ icon("printer") }} Print / PDF</button>
+</header>
+<main class="shell">
+{% include "report_body.html" %}
+</main>
+<script>{{ script }}</script>
+</body>
+</html>

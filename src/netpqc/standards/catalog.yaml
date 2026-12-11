@@ -1,0 +1,672 @@
+# Cryptographic standards catalog: how each algorithm rates in the risk matrix.
+#
+# This file is the source of truth for evaluators/cnsa2.py. Tiers:
+#   compliant   final PQC standard at the standard's level (FIPS 203/204/205, SP 800-208)
+#   transition  hybrid, pre-standard, or PQC below the standard's level
+#   legacy      classical, allowed during the transition (CNSA 1.0 strength)
+#   exposed     not approved / quantum-vulnerable at too low a strength / broken
+#   ignore      pseudo-algorithms (signalling only), not rated
+#
+# A tier is either one value for every standard or a map per standard:
+#   tier: legacy
+#   tier: {CNSA_2_0: exposed, NIST_PQC: legacy}
+#
+# References: NSA CNSA 2.0 (CSA, Sep 2022, updated 2024), NIST FIPS 203/204/205,
+# SP 800-208, NIST IR 8547 (draft), IANA TLS Supported Groups registry,
+# draft-ietf-tls-ecdhe-mlkem, draft-ietf-tls-mlkem, draft-ietf-sshm-mlkem-hybrid-kex.
+
+schema_version: 1
+
+standards:
+  CNSA_2_0:
+    title: NSA CNSA 2.0 (National Security Systems)
+    description: >-
+      ML-KEM-1024 and ML-DSA-87 (LMS/XMSS for firmware), AES-256, SHA-384/512.
+      CNSA 1.0 algorithms (RSA/DH >= 3072, P-384) are legacy until the 2030-2033
+      deadlines; anything weaker is exposed.
+  NIST_PQC:
+    title: NIST PQC enterprise baseline
+    description: >-
+      FIPS 203/204/205 at any security category is compliant. Classical
+      algorithms at 112-128 bits or more are legacy (deprecated 2030, disallowed
+      2035 per NIST IR 8547); weaker or broken ones are exposed.
+
+# Size-based rules, first match wins (ordered by min_bits, largest first).
+key_sizes:
+  rsa:
+    - {min_bits: 3072, tier: legacy}
+    - {min_bits: 2048, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, note: "112-bit strength"}
+    - {min_bits: 0, tier: exposed}
+  dh:
+    - {min_bits: 3072, tier: legacy}
+    - {min_bits: 2048, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}}
+    - {min_bits: 0, tier: exposed}
+
+# Public key types (certificates and SSH host keys). "rsa" and "dh" use key_sizes.
+public_keys:
+  rsa: {tier: "size:rsa", kind: classical}
+  dsa: {tier: exposed, kind: classical}
+  ec:secp384r1: {tier: legacy, kind: classical}
+  ec:secp521r1: {tier: legacy, kind: classical}
+  ec:secp256r1: {tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical}
+  ec:secp256k1: {tier: exposed, kind: classical}
+  ec:secp224r1: {tier: exposed, kind: classical}
+  ed25519: {tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical}
+  ed448: {tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical}
+  ml-dsa-87: {tier: compliant, kind: pqc, note: FIPS 204 category 5}
+  ml-dsa-65: {tier: {CNSA_2_0: transition, NIST_PQC: compliant}, kind: pqc, note: FIPS 204 category 3}
+  ml-dsa-44: {tier: {CNSA_2_0: transition, NIST_PQC: compliant}, kind: pqc, note: FIPS 204 category 2}
+  slh-dsa: {tier: {CNSA_2_0: transition, NIST_PQC: compliant}, kind: pqc, note: "FIPS 205; not in CNSA 2.0"}
+  lms: {tier: compliant, kind: pqc, note: "SP 800-208; CNSA 2.0 for firmware/software signing"}
+  xmss: {tier: compliant, kind: pqc, note: "SP 800-208; CNSA 2.0 for firmware/software signing"}
+  composite: {tier: transition, kind: hybrid, note: "Composite / dual-signature certificate"}
+
+# Signature hash used by a certificate or SSH host key signature.
+hashes:
+  md5: {tier: exposed}
+  sha1: {tier: exposed}
+  sha224: {tier: exposed}
+  sha256: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "CNSA requires SHA-384 or SHA-512"}
+  sha384: {tier: compliant}
+  sha512: {tier: compliant}
+  sha3-256: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  sha3-384: {tier: compliant}
+  sha3-512: {tier: compliant}
+
+# SSH host key algorithms: key type plus the signature hash they imply.
+ssh_host_keys:
+  ssh-rsa: {key: rsa, hash: sha1}
+  rsa-sha2-256: {key: rsa, hash: sha256}
+  rsa-sha2-512: {key: rsa, hash: sha512}
+  ssh-dss: {key: dsa, hash: sha1}
+  ecdsa-sha2-nistp256: {key: "ec:secp256r1", hash: sha256}
+  ecdsa-sha2-nistp384: {key: "ec:secp384r1", hash: sha384}
+  ecdsa-sha2-nistp521: {key: "ec:secp521r1", hash: sha512}
+  sk-ecdsa-sha2-nistp256@openssh.com: {key: "ec:secp256r1", hash: sha256}
+  ssh-ed25519: {key: ed25519}
+  sk-ssh-ed25519@openssh.com: {key: ed25519}
+  ssh-ed448: {key: ed448}
+  # draft-sfluhrer-ssh-mldsa
+  ssh-mldsa-44: {key: ml-dsa-44}
+  ssh-mldsa-65: {key: ml-dsa-65}
+  ssh-mldsa-87: {key: ml-dsa-87}
+  # Certificate-based variants rate like their key type.
+  ssh-rsa-cert-v01@openssh.com: {key: rsa, hash: sha1}
+  rsa-sha2-256-cert-v01@openssh.com: {key: rsa, hash: sha256}
+  rsa-sha2-512-cert-v01@openssh.com: {key: rsa, hash: sha512}
+  ecdsa-sha2-nistp256-cert-v01@openssh.com: {key: "ec:secp256r1", hash: sha256}
+  ecdsa-sha2-nistp384-cert-v01@openssh.com: {key: "ec:secp384r1", hash: sha384}
+  ecdsa-sha2-nistp521-cert-v01@openssh.com: {key: "ec:secp521r1", hash: sha512}
+  ssh-ed25519-cert-v01@openssh.com: {key: ed25519}
+  # RFC 6187 X.509 host keys (Cisco IOS / IOS-XE).
+  x509v3-ssh-rsa: {key: rsa, hash: sha1}
+  x509v3-rsa2048-sha256: {key: rsa, hash: sha256}
+  x509v3-ecdsa-sha2-nistp256: {key: "ec:secp256r1", hash: sha256}
+  x509v3-ecdsa-sha2-nistp384: {key: "ec:secp384r1", hash: sha384}
+  x509v3-ecdsa-sha2-nistp521: {key: "ec:secp521r1", hash: sha512}
+
+ssh_kex:
+  mlkem768x25519-sha256: {tier: transition, kind: hybrid, note: "ML-KEM-768 + X25519 (OpenSSH 9.9+)"}
+  mlkem768nistp256-sha256: {tier: transition, kind: hybrid, note: "ML-KEM-768 + P-256"}
+  mlkem1024nistp384-sha384: {tier: transition, kind: hybrid, note: "ML-KEM-1024 + P-384"}
+  sntrup761x25519-sha512: {tier: transition, kind: pre-standard, note: "Streamlined NTRU Prime hybrid (not NIST)"}
+  sntrup761x25519-sha512@openssh.com: {tier: transition, kind: pre-standard, note: "Streamlined NTRU Prime hybrid (not NIST)"}
+  ecdh-sha2-nistp384: {tier: legacy, kind: classical}
+  ecdh-sha2-nistp521: {tier: legacy, kind: classical}
+  ecdh-sha2-nistp256: {tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical}
+  curve25519-sha256: {tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical}
+  curve25519-sha256@libssh.org: {tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical}
+  diffie-hellman-group18-sha512: {tier: legacy, kind: classical, note: 8192-bit MODP}
+  diffie-hellman-group17-sha512: {tier: legacy, kind: classical, note: 6144-bit MODP}
+  diffie-hellman-group16-sha512: {tier: legacy, kind: classical, note: 4096-bit MODP}
+  diffie-hellman-group15-sha512: {tier: legacy, kind: classical, note: 3072-bit MODP}
+  diffie-hellman-group14-sha256: {tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, note: 2048-bit MODP}
+  diffie-hellman-group14-sha1: {tier: exposed, kind: classical, note: "2048-bit MODP with SHA-1"}
+  diffie-hellman-group1-sha1: {tier: exposed, kind: classical, note: "1024-bit MODP with SHA-1"}
+  diffie-hellman-group-exchange-sha256: {tier: legacy, kind: classical, note: "Modulus negotiated; require >= 3072 bits"}
+  diffie-hellman-group-exchange-sha1: {tier: exposed, kind: classical}
+  ext-info-c: {tier: ignore}
+  ext-info-s: {tier: ignore}
+  kex-strict-c-v00@openssh.com: {tier: ignore}
+  kex-strict-s-v00@openssh.com: {tier: ignore}
+
+# TLS supported groups (IANA registry names and code points). The TLS prober
+# offers each of these one at a time.
+tls_groups:
+  MLKEM1024: {codepoint: 0x0202, tier: compliant, kind: pqc, note: FIPS 203 ML-KEM-1024}
+  MLKEM768: {codepoint: 0x0201, tier: {CNSA_2_0: transition, NIST_PQC: compliant}, kind: pqc, note: FIPS 203 ML-KEM-768}
+  MLKEM512: {codepoint: 0x0200, tier: {CNSA_2_0: transition, NIST_PQC: compliant}, kind: pqc, note: FIPS 203 ML-KEM-512}
+  SecP384r1MLKEM1024: {codepoint: 0x11ED, tier: transition, kind: hybrid, note: "P-384 + ML-KEM-1024 hybrid"}
+  X25519MLKEM768: {codepoint: 0x11EC, tier: transition, kind: hybrid, note: "X25519 + ML-KEM-768 hybrid"}
+  SecP256r1MLKEM768: {codepoint: 0x11EB, tier: transition, kind: hybrid, note: "P-256 + ML-KEM-768 hybrid"}
+  X25519Kyber768Draft00: {codepoint: 0x6399, tier: transition, kind: pre-standard, note: "Pre-standard Kyber draft; being withdrawn by clients"}
+  SecP256r1Kyber768Draft00: {codepoint: 0x639A, tier: transition, kind: pre-standard, note: "Pre-standard Kyber draft"}
+  secp521r1: {codepoint: 0x0019, tier: legacy, kind: classical, ecdhe: true}
+  secp384r1: {codepoint: 0x0018, tier: legacy, kind: classical, ecdhe: true}
+  secp256r1: {codepoint: 0x0017, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, ecdhe: true}
+  x25519: {codepoint: 0x001D, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, ecdhe: true}
+  x448: {codepoint: 0x001E, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, ecdhe: true}
+  ffdhe8192: {codepoint: 0x0104, tier: legacy, kind: classical}
+  ffdhe6144: {codepoint: 0x0103, tier: legacy, kind: classical}
+  ffdhe4096: {codepoint: 0x0102, tier: legacy, kind: classical}
+  ffdhe3072: {codepoint: 0x0101, tier: legacy, kind: classical}
+  ffdhe2048: {codepoint: 0x0100, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical}
+
+# TLS 1.3 is required for CNSA 2.0 compliance (CSA PP-26-4956 Action 2). TLS 1.2
+# with CNSA 1.0 suites is the allowed fallback where 1.3 is not possible.
+tls_versions:
+  TLSv1.3: {tier: ignore}
+  TLSv1.2: {tier: legacy, note: "No PQC key exchange in TLS 1.2; CNSA 1.0 fallback only"}
+  TLSv1.1: {tier: exposed}
+  TLSv1.0: {tier: exposed}
+  SSLv3: {tier: exposed}
+
+# Symmetric ciphers and MACs (SSH names and TLS cipher suites). Exact names
+# first, then patterns (Python regex, case-insensitive), first match wins.
+symmetric:
+  names:
+    aes256-gcm@openssh.com: {tier: compliant}
+    # The NSA suite names AES-256 only, but its TLS 1.3 and SSH profiles allow only GCM.
+    aes256-ctr: {tier: {CNSA_2_0: transition, NIST_PQC: compliant}, note: "AES-256 without GCM; the CNSA 2.0 SSH profile allows only AES-256-GCM"}
+    aes256-cbc: {tier: {CNSA_2_0: transition, NIST_PQC: compliant}, note: "AES-256 without GCM; the CNSA 2.0 SSH profile allows only AES-256-GCM"}
+    aes192-ctr: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    aes192-cbc: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    aes128-gcm@openssh.com: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    aes128-ctr: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    aes128-cbc: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    chacha20-poly1305@openssh.com: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    3des-cbc: {tier: exposed}
+    hmac-sha2-512: {tier: compliant}
+    hmac-sha2-512-etm@openssh.com: {tier: compliant}
+    hmac-sha2-256: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    hmac-sha2-256-etm@openssh.com: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    hmac-sha1: {tier: exposed}
+    hmac-sha1-96: {tier: exposed}
+    hmac-sha1-etm@openssh.com: {tier: exposed}
+    hmac-md5: {tier: exposed}
+    hmac-md5-96: {tier: exposed}
+    umac-128@openssh.com: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    umac-128-etm@openssh.com: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    umac-64@openssh.com: {tier: exposed}
+    umac-64-etm@openssh.com: {tier: exposed}
+    TLS_AES_256_GCM_SHA384: {tier: compliant}
+    TLS_AES_128_GCM_SHA256: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+    TLS_CHACHA20_POLY1305_SHA256: {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  patterns:
+    - {regex: "RC4|3DES|DES-CBC|_DES_|NULL|EXPORT|MD5|ARCFOUR|BLOWFISH|CAST", tier: exposed}
+    - {regex: "AES256.*GCM|AES_256_GCM", tier: compliant}
+    - {regex: "AES256|AES_256", tier: {CNSA_2_0: transition, NIST_PQC: compliant}, note: "AES-256 without GCM; the CNSA 2.0 TLS profile allows only TLS_AES_256_GCM_SHA384"}
+    - {regex: "AES128|AES_128|CHACHA20|CAMELLIA|ARIA", tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+
+# IKEv2 Transform Type 4 (Key Exchange Method) IDs, IANA "IKEv2 Parameters".
+# ML-KEM IDs 35-37 are from draft-ietf-ipsecme-ikev2-mlkem; they are used as the
+# IKE_SA_INIT key exchange or as an RFC 9370 additional key exchange (ADDKE).
+# An ML-KEM-1024 ADDKE that the responder requires is rated as ML-KEM-1024:
+# RFC 9370 hybrids are the CNSA 2.0 way to add ML-KEM to IKEv2.
+ike_groups:
+  mlkem1024: {number: 37, tier: compliant, kind: pqc, note: FIPS 203 ML-KEM-1024}
+  mlkem768: {number: 36, tier: {CNSA_2_0: transition, NIST_PQC: compliant}, kind: pqc, note: FIPS 203 ML-KEM-768}
+  mlkem512: {number: 35, tier: {CNSA_2_0: transition, NIST_PQC: compliant}, kind: pqc, note: FIPS 203 ML-KEM-512}
+  ecp521: {number: 21, tier: legacy, kind: classical, note: "Group 21, 521-bit ECP (classical; not post-quantum)"}
+  ecp384: {number: 20, tier: legacy, kind: classical, note: "Group 20, 384-bit ECP (CNSA 1.0)"}
+  ecp256: {number: 19, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, note: "Group 19, 256-bit ECP"}
+  curve448: {number: 32, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, note: "Group 32, Curve448"}
+  curve25519: {number: 31, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, note: "Group 31, Curve25519"}
+  modp8192: {number: 18, tier: legacy, kind: classical, note: "Group 18, 8192-bit MODP"}
+  modp6144: {number: 17, tier: legacy, kind: classical, note: "Group 17, 6144-bit MODP"}
+  modp4096: {number: 16, tier: legacy, kind: classical, note: "Group 16, 4096-bit MODP"}
+  modp3072: {number: 15, tier: legacy, kind: classical, note: "Group 15, 3072-bit MODP (CNSA 1.0)"}
+  modp2048: {number: 14, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, kind: classical, note: "Group 14, 2048-bit MODP"}
+  # Groups 22-24 are deprecated (RFC 8247; CSA PP-26-4956 Action 2).
+  modp2048s256: {number: 24, tier: exposed, kind: classical, note: "Group 24, 2048-bit MODP with 256-bit subgroup (deprecated)"}
+  modp2048s224: {number: 23, tier: exposed, kind: classical, note: "Group 23, 2048-bit MODP with 224-bit subgroup (deprecated)"}
+  modp1024s160: {number: 22, tier: exposed, kind: classical, note: "Group 22, 1024-bit MODP with 160-bit subgroup (deprecated)"}
+  modp1536: {number: 5, tier: exposed, kind: classical, note: "Group 5, 1536-bit MODP"}
+  modp1024: {number: 2, tier: exposed, kind: classical, note: "Group 2, 1024-bit MODP"}
+  modp768: {number: 1, tier: exposed, kind: classical, note: "Group 1, 768-bit MODP"}
+
+# IKEv2 encryption (type 1), PRF (type 2) and integrity (type 3) transforms the
+# prober offers, with strongSwan-style names.
+ike_transforms:
+  aes256gcm16: {type: encr, id: 20, key_length: 256, tier: compliant}
+  aes256-cbc: {type: encr, id: 12, key_length: 256, tier: {CNSA_2_0: transition, NIST_PQC: compliant}, note: "AES-256 without GCM"}
+  aes128gcm16: {type: encr, id: 20, key_length: 128, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  aes128-cbc: {type: encr, id: 12, key_length: 128, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  chacha20poly1305: {type: encr, id: 28, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  3des-cbc: {type: encr, id: 3, tier: exposed}
+  prfsha512: {type: prf, id: 7, tier: compliant}
+  prfsha384: {type: prf, id: 6, tier: compliant}
+  prfsha256: {type: prf, id: 5, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  prfsha1: {type: prf, id: 2, tier: exposed}
+  prfmd5: {type: prf, id: 1, tier: exposed}
+  sha512-256: {type: integ, id: 14, tier: compliant}
+  sha384-192: {type: integ, id: 13, tier: compliant}
+  sha256-128: {type: integ, id: 12, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  sha1-96: {type: integ, id: 2, tier: exposed}
+  md5-96: {type: integ, id: 1, tier: exposed}
+
+# Management protocols a BMC reports through Redfish (ManagerNetworkProtocol),
+# rated when enabled. Lower the overall rating like weak symmetric ciphers.
+management_protocols:
+  IPMI: {tier: exposed, note: "IPMI 2.0 RAKP: password hashes can be fetched and cracked offline"}
+  Telnet: {tier: exposed, note: Plaintext}
+  HTTP: {tier: exposed, note: "Plaintext (unless it only redirects to HTTPS)"}
+  SNMPv1: {tier: exposed, note: "Community string in plaintext, no encryption"}
+  SNMPv2c: {tier: exposed, note: "Community string in plaintext, no encryption"}
+  KVMIP: {tier: ignore, note: Rated through its TLS listener}
+  VirtualMedia: {tier: ignore}
+  HTTPS: {tier: ignore, note: Rated by the https_kex and cert_key pillars}
+  SSH: {tier: ignore, note: Rated by the ssh_kex and host_key pillars}
+  # SNMPv3 settings (Redfish SNMPAuthenticationProtocols / SNMPEncryptionProtocols).
+  "SNMP auth HMAC_MD5": {tier: exposed}
+  "SNMP auth HMAC_SHA96": {tier: exposed, note: HMAC-SHA1-96}
+  "SNMP auth HMAC128_SHA224": {tier: exposed}
+  "SNMP auth HMAC192_SHA256": {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  "SNMP auth HMAC256_SHA384": {tier: compliant}
+  "SNMP auth HMAC384_SHA512": {tier: compliant}
+  "SNMP privacy CBC_DES": {tier: exposed}
+  "SNMP privacy CFB128_AES128": {tier: {CNSA_2_0: exposed, NIST_PQC: compliant}}
+  "SNMP privacy CFB128_AES256": {tier: compliant}
+
+# Protocols that are visible only in a device's configuration (not on the wire), graded
+# into three classes by what their security rests on:
+#   asymmetric     a public-key exchange or signature that a quantum computer breaks
+#                  (EAP-TLS, RadSec, NTS, keys handed out by an EAP session). Tier legacy:
+#                  classical and allowed during the transition, with no post-quantum option.
+#   symmetric_psk  a pre-shared symmetric key and a symmetric algorithm. Grover's search
+#                  halves the strength, so 256-bit keys and AES-256 / SHA-384+ are needed
+#                  for CNSA 2.0; the key must be long enough and handed out safely.
+#   weak           MD5, SHA-1, DES or plaintext: broken or deprecated before any quantum
+#                  computer. Tier exposed.
+# A ProtocolConfig (core/observations.py) names a protocol and carries settings with the
+# normalized values below, plus an optional key length in bits. Each recognized setting is
+# rated; the worst one decides that configuration's tier. Unknown setting names are ignored,
+# and an unrecognized value of a known setting rates unknown.
+config_protocols:
+  classes:
+    asymmetric: "Security rests on a public-key exchange or signature that a quantum computer breaks."
+    symmetric_psk: "Security rests on a pre-shared symmetric key; quantum-resistant at 256-bit strength."
+    weak: "MD5, SHA-1, DES or plaintext: weak against classical attackers already."
+  # Rating of a configured pre-shared key by its length, largest first.
+  key_bits:
+    - {min_bits: 256, tier: compliant}
+    - min_bits: 128
+      tier: {CNSA_2_0: exposed, NIST_PQC: compliant}
+      note: "A 128-bit key gives about 64-bit strength against a quantum search; CNSA 2.0 asks for 256-bit keys."
+    - {min_bits: 0, tier: exposed, note: "Key shorter than 128 bits"}
+  protocols:
+    snmp:
+      title: SNMP
+      settings:
+        version:
+          v1: {class: weak, tier: exposed, note: "Community string in plaintext, no encryption"}
+          v2c: {class: weak, tier: exposed, note: "Community string in plaintext, no encryption"}
+          v3: {class: symmetric_psk, tier: compliant, note: "Per-user keys; the authentication and privacy algorithms decide"}
+        level:
+          noauth: {class: weak, tier: exposed, note: "No authentication and no encryption"}
+          auth: {class: symmetric_psk, tier: exposed, note: "Authenticated but not encrypted"}
+          priv: {class: symmetric_psk, tier: compliant}
+        auth:
+          md5: {class: weak, tier: exposed, note: HMAC-MD5-96}
+          sha1: {class: weak, tier: exposed, note: HMAC-SHA-1-96}
+          sha224: {class: symmetric_psk, tier: exposed, note: "HMAC-SHA-224; CNSA 2.0 needs SHA-384 or SHA-512"}
+          sha256: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "HMAC-SHA-256; CNSA 2.0 needs SHA-384 or SHA-512"}
+          sha384: {class: symmetric_psk, tier: compliant}
+          sha512: {class: symmetric_psk, tier: compliant}
+        priv:
+          des: {class: weak, tier: exposed, note: "56-bit DES"}
+          3des: {class: weak, tier: exposed}
+          aes128: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "AES-128; CNSA 2.0 needs AES-256"}
+          aes192: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "AES-192; CNSA 2.0 needs AES-256"}
+          aes256: {class: symmetric_psk, tier: compliant}
+    bgp:
+      title: BGP
+      settings:
+        auth:
+          none: {class: weak, tier: exposed, note: "Session has no cryptographic protection"}
+          md5: {class: weak, tier: exposed, note: "TCP MD5 signature option (RFC 2385), obsoleted by TCP-AO (RFC 5925)"}
+          tcp-ao: {class: symmetric_psk, tier: compliant, note: "TCP Authentication Option (RFC 5925); the MAC decides"}
+        mac:
+          hmac-sha-1-96: {class: weak, tier: {CNSA_2_0: exposed, NIST_PQC: legacy}, note: "HMAC-SHA-1-96"}
+          aes-128-cmac-96: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "AES-128 key; CNSA 2.0 needs AES-256"}
+          hmac-sha-256: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "HMAC-SHA-256; CNSA 2.0 needs SHA-384 or SHA-512"}
+    macsec:
+      title: MACsec
+      settings:
+        cipher_suite:
+          gcm-aes-128: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "AES-128; CNSA 2.0 needs AES-256"}
+          gcm-aes-xpn-128: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "AES-128; CNSA 2.0 needs AES-256"}
+          gcm-aes-256: {class: symmetric_psk, tier: compliant}
+          gcm-aes-xpn-256: {class: symmetric_psk, tier: compliant}
+        key_source:
+          static: {class: symmetric_psk, tier: compliant, note: "Pre-shared CAK: quantum-resistant, but distributed and rotated by hand"}
+          eap: {class: asymmetric, tier: legacy, note: "Keys come from an 802.1X/EAP session, which uses a public-key exchange"}
+    radius:
+      title: RADIUS
+      settings:
+        transport:
+          udp: {class: weak, tier: exposed, note: "RADIUS/UDP protects with MD5 and a shared secret (RFC 2865)"}
+          tls: {class: asymmetric, tier: legacy, note: "RadSec (RFC 6614) over TLS with classical key exchange"}
+          dtls: {class: asymmetric, tier: legacy, note: "RADIUS/DTLS (RFC 7360) with classical key exchange"}
+    tacacs:
+      title: TACACS+
+      settings:
+        transport:
+          md5: {class: weak, tier: exposed, note: "TACACS+ body obfuscated with an MD5 pad, not real encryption"}
+          unencrypted: {class: weak, tier: exposed, note: "Body sent in the clear"}
+          tls: {class: asymmetric, tier: legacy, note: "TACACS+ over TLS with classical key exchange"}
+    eap:
+      title: 802.1X
+      settings:
+        method:
+          eap-tls: {class: asymmetric, tier: legacy, note: "Certificates and a classical TLS key exchange"}
+          peap: {class: asymmetric, tier: legacy, note: "TLS tunnel with a classical key exchange"}
+          ttls: {class: asymmetric, tier: legacy, note: "TLS tunnel with a classical key exchange"}
+          eap-md5: {class: weak, tier: exposed, note: "MD5 challenge, no mutual authentication"}
+          leap: {class: weak, tier: exposed, note: "Broken (MS-CHAPv1 based)"}
+    ntp:
+      title: NTP
+      settings:
+        auth:
+          none: {class: weak, tier: exposed, note: "Time source is not authenticated"}
+          md5: {class: weak, tier: exposed, note: "MD5 symmetric key"}
+          sha1: {class: weak, tier: exposed, note: "SHA-1 symmetric key"}
+          cmac: {class: symmetric_psk, tier: {CNSA_2_0: exposed, NIST_PQC: compliant}, note: "AES-128-CMAC (RFC 8573); CNSA 2.0 needs AES-256"}
+          nts: {class: asymmetric, tier: legacy, note: "Network Time Security (RFC 8915): key exchange over TLS 1.3"}
+
+# Remediation per pillar and tier; "{algorithms}" lists the weakest offenders.
+remediation:
+  ssh_kex:
+    exposed: >-
+      Remove {algorithms} from the SSH key exchange list. Offer
+      mlkem768x25519-sha256 (OpenSSH 9.9+; default from OpenSSH 10.0) or
+      sntrup761x25519-sha512 (OpenSSH 9.0+), keeping ecdh-sha2-nistp384 or
+      diffie-hellman-group16-sha512 only as a classical fallback. On network
+      OSes, upgrade to a release with ML-KEM SSH support and restrict the KEX list.
+    legacy: >-
+      Classical key exchange only ({algorithms}). Add a hybrid ML-KEM key
+      exchange (mlkem768x25519-sha256, or mlkem1024nistp384-sha384 for CNSA)
+      when the platform supports it.
+    transition: >-
+      A hybrid or pre-standard key exchange is available. Remove weaker options
+      ({algorithms}) and move to ML-KEM-1024 based exchange for CNSA 2.0.
+    unknown: >-
+      Key exchange algorithms were not observed. Enable the ssh or ssh_probe
+      discovery method for this host.
+  https_kex:
+    exposed: >-
+      Disable {algorithms} for HTTPS. Enable TLS 1.3 with X25519MLKEM768 and
+      SecP384r1MLKEM1024 (or MLKEM1024 for CNSA 2.0), keeping secp384r1 as the
+      classical fallback.
+    legacy: >-
+      Classical TLS key exchange only ({algorithms}). Enable TLS 1.3 with the
+      X25519MLKEM768 / SecP384r1MLKEM1024 hybrid groups (OpenSSL 3.5+, recent
+      network OS releases).
+    transition: >-
+      A hybrid PQC group is accepted. Remove weaker groups ({algorithms}) and
+      prefer MLKEM1024 or SecP384r1MLKEM1024 for CNSA 2.0.
+    unknown: >-
+      TLS key exchange groups were not observed. Enable the tls_probe discovery
+      method for this host.
+  host_key:
+    exposed: >-
+      Replace SSH host key(s) {algorithms}: generate RSA >= 3072 bits (4096
+      recommended) or ECDSA P-384, and disable ssh-rsa (SHA-1) signatures.
+      Plan for ML-DSA host keys when SSH support is standardized.
+    legacy: >-
+      Host key {algorithms} meets CNSA 1.0 only. Plan for ML-DSA-87 host keys
+      once supported; keep RSA >= 3072 / P-384 meanwhile.
+    transition: >-
+      A post-quantum or hybrid host key is offered next to weaker ones
+      ({algorithms}); remove the weaker keys.
+    unknown: >-
+      Host key type and size were not observed. Enable ssh_probe, or the ssh
+      method with credentials.
+  cert_key:
+    exposed: >-
+      Reissue the certificate(s) {algorithms} with RSA >= 3072 bits or ECDSA
+      P-384 and a SHA-384 signature; move to ML-DSA-87 (or a composite
+      certificate) when the CA supports it.
+    legacy: >-
+      Certificate {algorithms} meets CNSA 1.0 only. Plan a reissue with
+      ML-DSA-87 or a composite ML-DSA certificate.
+    transition: >-
+      A PQC or composite certificate is in use next to weaker ones
+      ({algorithms}); retire the weaker certificates.
+    unknown: >-
+      No certificate was observed. Enable tls_probe (or restconf/netconf for
+      keystore certificates).
+  cnsa_approval:
+    exposed: >-
+      The endpoint permits non-approved cryptography; fix the pillars rated
+      exposed first.
+    legacy: Upgrade every pillar from CNSA 1.0 algorithms to ML-KEM-1024 / ML-DSA-87.
+    transition: >-
+      Hybrid or mixed. Remove remaining classical-only options and move to
+      ML-KEM-1024 / ML-DSA-87.
+    unknown: Not enough data to rate the endpoint; add discovery methods.
+  ike_kex:
+    exposed: >-
+      Remove {algorithms} from the IKEv2 proposals. Configure IKEv2 to require
+      ML-KEM-1024 as an RFC 9370 additional key exchange on top of DH group 20
+      (ECP-384), with AES-256-GCM and PRF HMAC-SHA2-384 or HMAC-SHA2-512 (for
+      example strongSwan 6: aes256gcm16-prfsha384-ecp384-ke1_mlkem1024). Until
+      the platform supports ML-KEM, allow only DH group 20 or 21.
+    legacy: >-
+      Classical IKEv2 key exchange only ({algorithms}). DH groups 20 and 21 are
+      not post-quantum: add ML-KEM-1024 as a mandatory RFC 9370 additional key
+      exchange (ke1_mlkem1024) with AES-256-GCM and SHA-384 when the platform
+      supports it.
+    transition: >-
+      ML-KEM is negotiable, but {algorithms} still allow a weaker key exchange.
+      Make the ML-KEM-1024 additional key exchange mandatory (no NONE or
+      classical-only proposal) and drop ML-KEM-768/512 for CNSA 2.0.
+    unknown: >-
+      IKEv2 transforms were not observed. The responder may only answer
+      configured peers; probe from an authorized peer address or collect the
+      IPsec configuration with the ssh method.
+  management:
+    exposed: >-
+      Disable {algorithms} on the management controller and use Redfish over
+      HTTPS and SSH only. If SNMP is required, use SNMPv3 with SHA-2
+      authentication and AES privacy.
+  config_protocols:
+    exposed: >-
+      Configurations to fix: {algorithms}. Use SNMPv3 with authPriv (SHA-384 or SHA-512,
+      AES-256), BGP TCP-AO (RFC 5925) in place of MD5, MACsec with a 256-bit suite and a
+      256-bit key, and RADIUS or TACACS+ over TLS in place of MD5-protected transport.
+    legacy: >-
+      Configurations that rest on a public-key exchange a quantum computer can break, with
+      no post-quantum option yet: {algorithms}. Where it is practical, prefer 256-bit
+      pre-shared keys (MACsec with a static CAK, SNMPv3) and ask the vendor for its plan.
+  symmetric:
+    exposed: >-
+      Disable {algorithms}; use AES-256-GCM with SHA-384/HMAC-SHA2-512 for CNSA 2.0.
+  # Two different fixes for an endpoint that is not compliant. "configurable": a compliant
+  # option is already accepted next to others, so the fix is a configuration change.
+  # "unsupported": no compliant option is accepted, so configuration cannot fix it and the
+  # software or firmware must be upgraded (CSA Action 5), or the device replaced or isolated
+  # (Action 6). Placeholders: {label} the listener or list, {compliant}, {non_compliant}.
+  support:
+    cipher_configurable: >-
+      {label}: a compliant option ({compliant}) is already accepted, so this is a
+      configuration change and no upgrade is needed. Remove {non_compliant} from the accepted
+      list (restrict it to AES-256-GCM with SHA-384 or SHA-512).
+    cipher_unsupported: >-
+      {label}: no compliant option is accepted (found {non_compliant}); CNSA 2.0 needs AES-256
+      with GCM and SHA-384 or SHA-512. Configuration cannot fix this: use a release of the
+      software or firmware that supports it (CSA Action 5), otherwise replace the device or
+      isolate it (Action 6).
+    tls_version_configurable: >-
+      {label}: TLS 1.3 is already accepted, so this is a configuration change and no upgrade
+      is needed. Disable {non_compliant}.
+    tls_version_unsupported: >-
+      {label}: TLS 1.3 is not accepted (only {non_compliant}). Configuration cannot fix this:
+      upgrade the TLS library or firmware to a release with TLS 1.3 (CSA Action 5), otherwise
+      replace the device or isolate it (Action 6).
+    kex_configurable: >-
+      {label}: a post-quantum option ({compliant}) is already accepted next to
+      {non_compliant}, so this is a configuration change and no upgrade is needed. Make the
+      post-quantum option the first choice (MLKEM1024 for CNSA 2.0), then remove the
+      classical-only ones once the clients you serve negotiate it.
+    kex_unsupported: >-
+      {label}: no post-quantum option is accepted (found {non_compliant}). Configuration
+      cannot add one: upgrade to a release that supports ML-KEM, MLKEM1024 for CNSA 2.0 or a
+      hybrid such as X25519MLKEM768 or mlkem768x25519-sha256 (for example OpenSSL 3.5 or
+      later, OpenSSH 9.9 or later, strongSwan 6, or a network OS release that lists it)
+      (CSA Action 5), otherwise replace the device or isolate it (Action 6).
+
+# NSA Cybersecurity Advisory PP-26-4956 (December 2026): its six actions, which
+# action and quantum threat vector each finding belongs to, and the protocol
+# version deprecation policy.
+#   HNDL  Harvest Now, Decrypt Later (key exchange)
+#   TNFL  Trust Now, Forge Later (signatures: certificates, host keys, code signing)
+#   N/A   inventory, rules coverage and scan errors
+# A finding is tagged by its matrix pillar, else its protocol, else its category.
+advisory:
+  id: PP-26-4956
+  name: NSA Cybersecurity Advisory PP-26-4956
+  actions:
+    1: Inventory where cryptography is currently used
+    2: Move TLS services to TLS 1.3 with approved crypto profiles
+    3: Stand up PQC Certificate Authorities and roots of trust
+    4: Replace or reconfigure certificates, PKI, and code signing
+    5: Update and upgrade software and firmware to enable PQC
+    6: Triage non-upgradable systems and add live detection for residual weak cryptography
+  pillars:
+    cnsa_approval: {threat_vector: "N/A", action: 1}
+    ssh_kex: {threat_vector: HNDL, action: 5}
+    https_kex: {threat_vector: HNDL, action: 2}
+    ike_kex: {threat_vector: HNDL, action: 5}
+    host_key: {threat_vector: TNFL, action: 4}
+    cert_key: {threat_vector: TNFL, action: 4}
+  protocols:
+    ssh: {threat_vector: HNDL, action: 5}
+    tls: {threat_vector: HNDL, action: 2}
+    ipsec: {threat_vector: HNDL, action: 5}
+    ike: {threat_vector: HNDL, action: 5}
+    # Boot chain and firmware / image code signing (including BMC firmware).
+    secure_boot: {threat_vector: TNFL, action: 5}
+    trust_anchor: {threat_vector: TNFL, action: 3}
+    image_signing: {threat_vector: TNFL, action: 4}
+    platform: {threat_vector: TNFL, action: 5}
+    hardware: {action: 6}
+    containment: {threat_vector: "N/A", action: 6}
+    rules: {threat_vector: "N/A", action: 1}
+    scan: {threat_vector: "N/A", action: 1}
+  categories:
+    transport: {threat_vector: HNDL, action: 5}
+    platform: {threat_vector: TNFL, action: 5}
+  # Protocol versions with no PQC path. {listeners} and {versions} are filled in.
+  deprecations:
+    DEPRECATED_TLS_VERSION:
+      action: 2
+      threat_vector: HNDL
+      title: TLS versions below 1.3 accepted
+      remediation: >-
+        Per NSA CSA PP-26-4956 Action 2, move {listeners} to TLS 1.3 with an
+        approved crypto profile (ML-KEM-1024, or a hybrid ML-KEM key exchange per
+        RFC 10024, with AES-256-GCM and SHA-384), then disable {versions}. Where
+        TLS 1.3 is not possible, allow only TLS 1.2 with CNSA 1.0 suites (ECDHE
+        P-384, AES-256-GCM, SHA-384) and record the service in the mitigation
+        plan for non-upgradable systems (Action 6). TLS 1.1 and older must be
+        disabled.
+    DEPRECATED_SSH_VERSION:
+      action: 5
+      threat_vector: HNDL
+      title: SSH protocol 1 accepted
+      remediation: >-
+        Per NSA CSA PP-26-4956 Action 5, disable SSH protocol 1 ({versions}) on
+        {listeners} ("ip ssh version 2" on Cisco IOS) and upgrade to a release
+        with ML-KEM SSH key exchange (mlkem768x25519-sha256 or
+        mlkem1024nistp384-sha384).
+    DEPRECATED_IKE_VERSION:
+      action: 5
+      threat_vector: HNDL
+      title: IKEv1 in use
+      remediation: >-
+        Per NSA CSA PP-26-4956 Action 5, replace IKEv1 ({listeners}) with IKEv2
+        using ML-KEM-1024 as a mandatory RFC 9370 additional key exchange (with
+        RFC 9242 IKE_INTERMEDIATE for the larger payloads), AES-256-GCM and
+        SHA-384. IKEv1 has no post-quantum key exchange.
+    REQUIRES_ISOLATION:
+      action: 6
+      threat_vector: "N/A"
+      title: No software path to PQC; isolate until replaced
+      remediation: >-
+        Per NSA CSA PP-26-4956 Action 6, this device cannot reach PQC through a
+        software or configuration change ({reasons}). Segment it or restrict its
+        traffic paths, monitor it for weak cryptography, and plan its
+        replacement.
+
+# CycloneDX 1.6 CBOM algorithm descriptions (reports/cbom.py), by algorithm
+# name: Python regex, case-insensitive, first match wins. Security levels are
+# omitted where not defined. classical = bits of classical security;
+# nist = NIST PQC security category (0 = quantum-vulnerable). For hybrids the
+# classical level is the classical component's and the NIST category the
+# ML-KEM component's. size_levels: classical level from the key size in the
+# name ("RSA-3072") using key_size_levels (SP 800-57 Part 1).
+cbom:
+  key_size_levels:
+    - {min_bits: 15360, level: 256}
+    - {min_bits: 7680, level: 192}
+    - {min_bits: 3072, level: 128}
+    - {min_bits: 2048, level: 112}
+    - {min_bits: 1024, level: 80}
+    - {min_bits: 0, level: 0}
+  algorithms:
+    # Hybrid and pure ML-KEM (TLS groups, SSH KEX, IKE methods).
+    - {regex: "secp384r1mlkem1024|mlkem1024nistp384", primitive: kem, parameter_set: "1024", curve: secp384r1, classical: 192, nist: 5}
+    - {regex: "x25519mlkem768|mlkem768x25519", primitive: kem, parameter_set: "768", curve: Curve25519, classical: 128, nist: 3}
+    - {regex: "secp256r1mlkem768|mlkem768nistp256", primitive: kem, parameter_set: "768", curve: secp256r1, classical: 128, nist: 3}
+    - {regex: "kyber768", primitive: kem, parameter_set: "768", classical: 128, nist: 3}
+    - {regex: "sntrup761", primitive: kem, parameter_set: "761", classical: 128}
+    - {regex: "ml-?kem-?1024", primitive: kem, parameter_set: "1024", classical: 256, nist: 5}
+    - {regex: "ml-?kem-?768", primitive: kem, parameter_set: "768", classical: 192, nist: 3}
+    - {regex: "ml-?kem-?512", primitive: kem, parameter_set: "512", classical: 128, nist: 1}
+    # Post-quantum and composite signatures.
+    - {regex: "ml-?dsa-?87", primitive: signature, parameter_set: "87", classical: 256, nist: 5}
+    - {regex: "ml-?dsa-?65", primitive: signature, parameter_set: "65", classical: 192, nist: 3}
+    - {regex: "ml-?dsa-?44", primitive: signature, parameter_set: "44", classical: 128, nist: 2}
+    - {regex: "slh-?dsa", primitive: signature}
+    - {regex: "^(lms|xmss)", primitive: signature}
+    - {regex: "composite", primitive: signature}
+    # Classical signatures (certificate and SSH host key algorithms).
+    - {regex: "ecdsa-with-sha", primitive: signature, nist: 0}  # the hash does not fix the curve
+    - {regex: "ecdsa.*(nistp521|secp521r1|p-?521)", primitive: signature, curve: secp521r1, classical: 256, nist: 0}
+    - {regex: "ecdsa.*(nistp384|secp384r1|p-?384)", primitive: signature, curve: secp384r1, classical: 192, nist: 0}
+    - {regex: "ecdsa.*(nistp256|secp256r1|p-?256)", primitive: signature, curve: secp256r1, classical: 128, nist: 0}
+    - {regex: "ecdsa", primitive: signature, nist: 0}
+    - {regex: "ed25519", primitive: signature, curve: Ed25519, classical: 128, nist: 0}
+    - {regex: "ed448", primitive: signature, curve: Ed448, classical: 224, nist: 0}
+    - {regex: "^rsa-\\d+$", primitive: signature, size_levels: true, nist: 0}
+    - {regex: "rsa", primitive: signature, nist: 0}
+    - {regex: "dss|dsa", primitive: signature, nist: 0}
+    # Classical key agreement.
+    - {regex: "^(x25519|curve25519)", primitive: key-agree, curve: Curve25519, classical: 128, nist: 0}
+    - {regex: "^(x448|curve448)", primitive: key-agree, curve: Curve448, classical: 224, nist: 0}
+    - {regex: "nistp521|secp521r1|ecp521", primitive: key-agree, curve: secp521r1, classical: 256, nist: 0}
+    - {regex: "nistp384|secp384r1|ecp384", primitive: key-agree, curve: secp384r1, classical: 192, nist: 0}
+    - {regex: "nistp256|secp256r1|ecp256", primitive: key-agree, curve: secp256r1, classical: 128, nist: 0}
+    - {regex: "group1-|modp1024|modp1024s160", primitive: key-agree, parameter_set: "1024", classical: 80, nist: 0}
+    - {regex: "modp768", primitive: key-agree, parameter_set: "768", nist: 0}
+    - {regex: "modp1536", primitive: key-agree, parameter_set: "1536", classical: 80, nist: 0}
+    - {regex: "group14|modp2048|ffdhe2048", primitive: key-agree, parameter_set: "2048", classical: 112, nist: 0}
+    - {regex: "group15|modp3072|ffdhe3072", primitive: key-agree, parameter_set: "3072", classical: 128, nist: 0}
+    - {regex: "group16|modp4096|ffdhe4096", primitive: key-agree, parameter_set: "4096", classical: 128, nist: 0}
+    - {regex: "group17|modp6144|ffdhe6144", primitive: key-agree, parameter_set: "6144", classical: 128, nist: 0}
+    - {regex: "group18|modp8192|ffdhe8192", primitive: key-agree, parameter_set: "8192", classical: 192, nist: 0}
+    - {regex: "diffie-hellman", primitive: key-agree, nist: 0}
+    - {regex: "^rsa key transport", primitive: pke, nist: 0}
+    # Symmetric ciphers, MACs and PRFs (SSH, TLS, IKE transforms).
+    - {regex: "aes.?256.?gcm", primitive: ae, parameter_set: "256", mode: gcm, classical: 256, nist: 5}
+    - {regex: "aes.?128.?gcm", primitive: ae, parameter_set: "128", mode: gcm, classical: 128, nist: 1}
+    - {regex: "aes.?256.?ctr", primitive: block-cipher, parameter_set: "256", mode: ctr, classical: 256, nist: 5}
+    - {regex: "aes.?256.?cbc", primitive: block-cipher, parameter_set: "256", mode: cbc, classical: 256, nist: 5}
+    - {regex: "aes.?192.?ctr", primitive: block-cipher, parameter_set: "192", mode: ctr, classical: 192, nist: 3}
+    - {regex: "aes.?128.?ctr", primitive: block-cipher, parameter_set: "128", mode: ctr, classical: 128, nist: 1}
+    - {regex: "aes.?128.?cbc", primitive: block-cipher, parameter_set: "128", mode: cbc, classical: 128, nist: 1}
+    - {regex: "chacha20", primitive: ae, parameter_set: "256", classical: 256}
+    - {regex: "3des", primitive: block-cipher, mode: cbc, classical: 112, nist: 0}
+    - {regex: "^prf", primitive: kdf}
+    - {regex: "hmac|umac|^sha\\d+-\\d+$|^md5-96$", primitive: mac}

@@ -1,0 +1,47 @@
+{% macro badge(b) -%}
+<span class="badge t-{{ b.slug }}" title="{{ b.title }}">{{ b.label }}</span>
+{%- endmacro %}
+
+{% macro tag(text, slug="na", title=None) -%}
+<span class="tag t-{{ slug }}"{% if title %} title="{{ title }}"{% endif %}>{{ text }}</span>
+{%- endmacro %}
+
+{% macro tags(values, slug="na") -%}
+{% if values %}<span class="tags">{% for value in values %}{{ tag(value, slug) }}{% endfor %}</span>
+{%- else %}<span class="muted">—</span>{% endif %}
+{%- endmacro %}
+
+{% macro grade(g) -%}
+<span class="grade t-{{ g.slug }}"{% if g.note %} title="{{ g.note }}"{% endif %}>{{ g.label }}</span>
+{%- endmacro %}
+
+{% macro vector_chip(name) -%}
+<span class="chip chip-{{ name | lower }}" title="{{ 'Harvest now, decrypt later' if name == 'HNDL' else 'Trust now, forge later' }}">{{ name }}</span>
+{%- endmacro %}
+
+{% macro support_chip(status, label, tip=None) -%}
+<span class="chip chip-support chip-support-{{ status }}"{% if tip %} title="{{ tip }}"{% endif %}>{{ label }}</span>
+{%- endmacro %}
+
+{% macro support_list(items) -%}
+<ul class="support-list">
+  {% for s in items %}
+  <li class="support-item support-{{ s.status }}">
+    <div class="support-head">
+      <span class="mono">{{ s.label }}</span>
+      {{ support_chip(s.status, s.chip) }}
+      {% if s.status != "enforced" %}<span class="support-fix">Fix: {{ s.fix }}</span>{% endif %}
+    </div>
+    {% if s.status != "enforced" %}
+    <dl class="support-detail">
+      <dt>Compliant, accepted</dt><dd class="mono">{{ s.compliant | join(", ") if s.compliant else "none" }}</dd>
+      <dt>Non-compliant, accepted</dt><dd class="mono">{{ s.non_compliant | join(", ") }}</dd>
+    </dl>
+    {% if s.text %}<p class="support-text">{{ s.text }}</p>{% endif %}
+    {% else %}
+    <p class="muted">Only compliant options are accepted: {{ s.compliant | join(", ") }}.</p>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}

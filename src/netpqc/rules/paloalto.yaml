@@ -1,0 +1,73 @@
+# src/netpqc/rules/paloalto.yaml
+# Every claim under pqc_features cites the Palo Alto Networks document that makes it and the
+# date it was read. Re-check before relying on a version.
+schema_version: 1
+
+platforms:
+  - name: "Palo Alto Networks PAN-OS"
+    os_family: "panos"
+    match:
+      os_regex: "(?i)pan-?os"          # PlatformInfo.os_name, e.g. "PAN-OS"
+
+    transport:
+      ssh:
+        # Administrative SSH offers only classical key exchanges as of PAN-OS 12.1; none of
+        # the post-quantum SSH key exchanges is documented, so there is no PQC path to rate.
+        kex_ready: []
+        kex_upgradable:
+          - "curve25519-sha256"
+          - "ecdh-sha2-nistp256"
+          - "ecdh-sha2-nistp384"
+          - "ecdh-sha2-nistp521"
+          - "diffie-hellman-group14-sha256"
+          - "diffie-hellman-group16-sha512"
+          - "diffie-hellman-group-exchange-sha256"
+        min_version_for_pqc: null
+        min_key_bits: 2048
+      tls:
+        min_version: "1.3"
+        cipher_ready:
+          - "TLS_AES_256_GCM_SHA384"
+          - "TLS_CHACHA20_POLY1305_SHA256"
+      ipsec:
+        ike_version_min: 2
+        groups_ready: []               # the PQ KEMs of the additional key exchange rounds are not itemized in the cited page
+        groups_upgradable:
+          - "group19"
+          - "group20"
+
+    platform:
+      min_version_for_pqc: null
+      hardware_refresh_models: []
+
+    pqc_features:
+      - protocol: ipsec
+        feature: "Post-quantum hybrid IKEv2 key exchange (RFC 9242 and RFC 9370, up to seven additional rounds)"
+        since: "11.2"
+        enable: "IKE gateway > PQ KEM > Enable Post-Quantum Key Exchange, then set the additional key exchange rounds in the IKE and IPsec crypto profiles"
+        source: "https://docs.paloaltonetworks.com/network-security/quantum-security/administration/configure-quantum-resistant-ikev2-vpns/configure-post-quantum-ikev2-vpns-with-rfc-9242-and-rfc-9370-hybrid-keys"
+        checked_on: 2026-12-09
+      - protocol: ipsec
+        feature: "Post-quantum pre-shared keys in IKEv2 (RFC 8784)"
+        since: "11.1"
+        source: "https://docs.paloaltonetworks.com/ngfw/new-features/by-version/panos/11-2"
+        checked_on: 2026-12-09
+      - protocol: tls
+        feature: "ML-KEM and hybrid key exchange for TLS 1.3 administrative sessions (SSL/TLS service profiles)"
+        since: "12.1.2"
+        applies_to: "Management plane of the firewall and Panorama; PQC certificates are for testing only"
+        enable: "SSL/TLS service profile: select the ML-KEM or hybrid key exchange groups"
+        source: "https://docs.paloaltonetworks.com/ngfw/release-notes/12-1/features-introduced-in-pan-os/certificate-management-features"
+        checked_on: 2026-12-09
+      - protocol: ssh
+        feature: "Post-quantum SSH key exchange for administrative sessions"
+        since: null
+        applies_to: "None of the supported key exchanges in PAN-OS 12.1 is post-quantum"
+        source: "https://docs.paloaltonetworks.com/compatibility-matrix/reference/supported-cipher-suites/cipher-suites-supported-in-pan-os-12-1/cipher-suites-supported-in-pan-os-12-1-admin-sessions"
+        checked_on: 2026-12-09
+
+defaults:
+  unknown_on_missing_data: true
+  score_weights:
+    transport: 0.6
+    platform: 0.4

@@ -1,0 +1,252 @@
+{% from "_macros.html" import badge, tag, tags, vector_chip, support_chip %}
+{% set report = view.report %}
+{% set summary = report.summary %}
+<section class="report" data-scan-id="{{ report.scan.id }}" aria-labelledby="{{ view.ident }}-title">
+<header class="report-head">
+  <div>
+    <h1 id="{{ view.ident }}-title">Scan <span class="mono">#{{ report.scan.id }}</span></h1>
+    <dl class="meta">
+      <div><dt>Status</dt><dd><span class="badge s-{{ report.scan.status.value }}">{{ report.scan.status.value }}</span></dd></div>
+      <div><dt>Standard</dt><dd>{{ view.standard }}{% if not report.scan.eval_standard %} <span class="muted">(matrix only)</span>{% endif %}</dd></div>
+      <div><dt>Advisory</dt><dd class="mono">NSA CSA {{ view.advisory_id }}</dd></div>
+      <div><dt>Created</dt><dd>{{ time(report.scan.created_at) }}</dd></div>
+      <div><dt>Finished</dt><dd>{{ time(report.scan.finished_at) }}</dd></div>
+      <div><dt>Mode</dt><dd>{{ report.scan.collection_mode or "—" }}</dd></div>
+      <div class="meta-wide"><dt>Targets</dt><dd class="mono">{{ view.targets or "—" }}</dd></div>
+      {% if report.scan.ipam %}<div><dt>IPAM</dt><dd>{{ report.scan.ipam.get("source", "ipam") }}</dd></div>{% endif %}
+      {% if report.scan.error %}<div class="meta-wide"><dt>Error</dt><dd class="text-rose">{{ report.scan.error }}</dd></div>{% endif %}
+    </dl>
+  </div>
+</header>
+
+<section class="headline headline-{{ view.headline.slug }}" aria-labelledby="{{ view.ident }}-headline">
+  <h2 id="{{ view.ident }}-headline">
+    {% if view.headline.rated %}<span class="headline-pill">{{ "Action needed" if view.headline.outside else "On track" }}</span>{% endif %}
+    {{ view.headline.sentence }}
+  </h2>
+  {% if view.headline.narrative %}<p>{{ view.headline.narrative | join(" ") }}</p>{% endif %}
+</section>
+
+<div class="kpis">
+  <article class="card kpi" aria-labelledby="{{ view.ident }}-posture">
+    <h2 class="kpi-title" id="{{ view.ident }}-posture">{{ icon("shield-check") }} Fleet CNSA 2.0 Posture</h2>
+    <div class="gauge-wrap">
+      <svg class="gauge" viewBox="0 0 92 52" role="img" aria-labelledby="{{ view.ident }}-gauge-t">
+        <title id="{{ view.ident }}-gauge-t">{% for s in view.posture %}{{ s.label }} {{ s.pct }}% ({{ s.count }}){{ ", " if not loop.last }}{% endfor %}</title>
+        <path class="gauge-track" d="M 8 46 A 38 38 0 0 1 84 46" pathLength="100"/>
+        {% for s in view.posture if s.count %}
+        <path class="gauge-seg t-{{ s.slug }}" d="M 8 46 A 38 38 0 0 1 84 46" pathLength="100" stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}"/>
+        {% endfor %}
+        <text class="gauge-value" x="46" y="41">{{ view.compliant_pct }}%</text>
+        <text class="gauge-caption" x="46" y="50">compliant</text>
+      </svg>
+    </div>
+    <ul class="legend">
+      {% for s in view.posture %}
+      <li><span class="swatch t-{{ s.slug }}"></span>{{ s.label }}<b class="mono">{{ s.pct }}%</b></li>
+      {% endfor %}
+    </ul>
+    <p class="kpi-lead">Of {{ view.identified }} identified hosts.{% if view.silent_count %} {{ view.silent_count }} returned no data and are not counted.{% endif %}</p>
+  </article>
+
+  <article class="card kpi" aria-labelledby="{{ view.ident }}-ciphers">
+    <h2 class="kpi-title" id="{{ view.ident }}-ciphers">{{ icon("shield-check") }} Fleet Cipher Support</h2>
+    <div class="gauge-wrap">
+      <svg class="gauge" viewBox="0 0 92 52" role="img" aria-labelledby="{{ view.ident }}-cipher-gauge-t">
+        <title id="{{ view.ident }}-cipher-gauge-t">{% for s in view.cipher_posture %}{{ s.label }} {{ s.pct }}% ({{ s.count }}){{ ", " if not loop.last }}{% endfor %}</title>
+        <path class="gauge-track" d="M 8 46 A 38 38 0 0 1 84 46" pathLength="100"/>
+        {% for s in view.cipher_posture if s.count %}
+        <path class="gauge-seg t-{{ s.slug }}" d="M 8 46 A 38 38 0 0 1 84 46" pathLength="100" stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}"/>
+        {% endfor %}
+        <text class="gauge-value" x="46" y="41">{{ view.cipher_supported_pct }}%</text>
+        <text class="gauge-caption" x="46" y="50">have supported ciphers</text>
+      </svg>
+    </div>
+    <ul class="legend">
+      {% for s in view.cipher_posture %}
+      <li><span class="swatch t-{{ s.slug }}"></span>{{ s.label }}<b class="mono">{{ s.count }} · {{ s.pct }}%</b></li>
+      {% endfor %}
+    </ul>
+    <p class="kpi-lead">Of {{ view.identified }} identified hosts. A host has supported ciphers when it accepts AES-256 with GCM and SHA-384 or SHA-512. "Not enforced" means it also accepts weaker ones: a configuration change. "Not supported" needs an upgrade.</p>
+  </article>
+
+  {% for vector, card, title, lead, ico in [
+       ("hndl", view.hndl, "HNDL Risk Vector", "Harvest now, decrypt later: classical-only key exchange", "harvest"),
+       ("tnfl", view.tnfl, "TNFL Risk Vector", "Trust now, forge later: classical signatures and certificates", "signature")] %}
+  <article class="card kpi kpi-{{ vector }}{{ ' is-hot' if card.count }}" aria-labelledby="{{ view.ident }}-{{ vector }}">
+    <h2 class="kpi-title" id="{{ view.ident }}-{{ vector }}">{{ icon(ico) }} {{ title }}</h2>
+    <p class="kpi-value"><span class="mono">{{ card.count }}</span><span class="kpi-unit">of {{ card.identified }} identified hosts · <b class="mono">{{ card.pct }}%</b></span></p>
+    <p class="kpi-lead">{{ lead }}</p>
+    <ul class="breakdown">
+      {% for label, count in card.breakdown %}
+      <li><span>{{ label }}</span><b class="mono">{{ count }}</b></li>
+      {% endfor %}
+    </ul>
+  </article>
+  {% endfor %}
+
+  <article class="card kpi kpi-isolation{{ ' is-alert' if view.isolation }}" aria-labelledby="{{ view.ident }}-isolation">
+    <h2 class="kpi-title" id="{{ view.ident }}-isolation">{{ icon("lock") }} Immediate Isolation Candidates</h2>
+    <p class="kpi-value"><span class="mono">{{ view.isolation | length }}</span><span class="kpi-unit">legacy devices</span></p>
+    {% if view.isolation %}
+    <p class="kpi-lead">No software path to PQC: isolate behind network ACLs (NSA CSA Action 6).</p>
+    <ul class="isolation-list">
+      {% for host in view.isolation[:5] %}
+      <li><span class="mono">{{ host.address }}</span> {{ host.hostname or "" }}<span class="muted">{{ host.isolation_reasons | join("; ") }}</span></li>
+      {% endfor %}
+      {% if view.isolation | length > 5 %}<li class="muted">and {{ view.isolation | length - 5 }} more</li>{% endif %}
+    </ul>
+    {% else %}
+    <p class="kpi-lead">Every evaluated device has a software or configuration path to PQC.</p>
+    {% endif %}
+  </article>
+</div>
+
+{% if view.coverage %}
+{% set cov = view.coverage %}
+<section class="card coverage-card" aria-labelledby="{{ view.ident }}-coverage">
+  <h2 class="kpi-title" id="{{ view.ident }}-coverage">{{ icon("search") }} Assessment coverage</h2>
+  <p class="kpi-lead">How much each verdict rests on: the host's answers on the wire, the vendor's rules, or its own configuration.</p>
+  <div class="table-scroll">
+  <table class="coverage">
+    <thead><tr><th scope="col">Vendor</th>{% for level, label, count in cov.levels %}<th scope="col" class="num">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in cov.rows %}
+      <tr><th scope="row">{{ row.vendor }}</th>{% for n in row.counts %}<td class="num mono{{ ' muted' if not n }}">{{ n }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">All hosts</th>{% for level, label, count in cov.levels %}<td class="num mono">{{ count }}</td>{% endfor %}</tr></tfoot>
+  </table>
+  </div>
+  {% if cov.caveat %}<p class="coverage-caveat">{{ icon("alert") }} {{ cov.caveat }}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if view.readiness %}
+<div class="readiness">
+  {% for card in view.readiness %}
+  <article class="card ready-card" aria-labelledby="{{ view.ident }}-ready-{{ card.pillar }}">
+    <h2 class="kpi-title" id="{{ view.ident }}-ready-{{ card.pillar }}">{{ icon("activity") }} {{ card.protocol }} post-quantum readiness</h2>
+    <div class="ready-body">
+      <svg class="donut" viewBox="0 0 42 42" role="img" aria-labelledby="{{ view.ident }}-ready-{{ card.pillar }}-t">
+        <title id="{{ view.ident }}-ready-{{ card.pillar }}-t">{% for a in card.arcs %}{{ a.label }} {{ a.count }}{{ ", " if not loop.last }}{% endfor %}</title>
+        <circle class="donut-track" cx="21" cy="21" r="15.9155" pathLength="100"/>
+        {% for a in card.arcs if a.count %}
+        <circle class="donut-seg r-{{ a.slug }}" cx="21" cy="21" r="15.9155" pathLength="100" stroke-dasharray="{{ a.dash }}" stroke-dashoffset="{{ a.offset }}"/>
+        {% endfor %}
+        <text class="donut-value" x="21" y="21">{{ card.classical }}</text>
+        <text class="donut-caption" x="21" y="26.5">classical only</text>
+        <text class="donut-caption" x="21" y="30.5">of {{ card.checked }} checked</text>
+      </svg>
+      <ul class="legend">
+        {% for a in card.arcs %}<li><span class="swatch r-{{ a.slug }}"></span>{{ a.label }}<b class="mono">{{ a.count }}</b></li>{% endfor %}
+      </ul>
+    </div>
+    <p class="kpi-lead">Of {{ card.hosts }} identified hosts; {{ card.checked }} were checked for {{ card.protocol }}.</p>
+    <ul class="ready-stats">
+      {% for s in card.stats %}
+      <li{% if loop.index == 2 %} class="sub"{% endif %}><span>{{ s.label }}</span><b class="mono">{{ s.count }} <span class="muted">of {{ s.total }}</span> · {{ s.pct }}%</b></li>
+      {% endfor %}
+    </ul>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="card matrix-card" aria-labelledby="{{ view.ident }}-matrix-title">
+  <div class="matrix-head">
+    <h2 id="{{ view.ident }}-matrix-title">{{ icon("radar") }} Pillar Posture Rails</h2>
+    <p class="matrix-sub">Every host is a rail of six checkpoints: the CNSA verdict, then key-exchange nodes and key-strength nodes. Select a node to open its evidence.</p>
+    <div class="toolbar" data-filter-for="{{ view.ident }}-matrix">
+      <label class="search">{{ icon("search") }}<span class="sr-only">Search hosts</span>
+        <input type="search" data-filter-text placeholder="Search IP, hostname, vendor or algorithm" autocomplete="off" spellcheck="false"></label>
+      <div class="pills" role="group" aria-label="Filter by status">
+        {% for value, label, count in view.pills %}
+        <button type="button" class="pill" data-filter-status="{{ value }}" aria-pressed="{{ 'true' if not value else 'false' }}">{{ label }} <span class="pill-count mono" data-pill-count>{{ count }}</span></button>
+        {% endfor %}
+      </div>
+      <label class="pillar-select"><span>Pillar</span>
+        <select data-filter-pillar>
+          {% for value, title in view.columns %}<option value="{{ value }}">{{ title }}</option>{% endfor %}
+        </select></label>
+      <button type="button" class="btn ghost" data-expand-all>Expand all</button>
+      <span class="muted mono" data-filter-count aria-live="polite">{{ view.rows | length }} hosts</span>
+    </div>
+  </div>
+  <div class="table-scroll">
+  <table class="matrix" id="{{ view.ident }}-matrix" data-sortable>
+    <thead>
+    <tr class="group-row" aria-hidden="true">
+      <th></th>
+      <th class="g-verdict"><span>Verdict</span></th>
+      <th class="g-kex" colspan="3"><span>Key exchange · harvest now, decrypt later</span></th>
+      <th class="g-keys" colspan="2"><span>Key strength · trust now, forge later</span></th>
+    </tr>
+    <tr>
+      <th scope="col" aria-sort="none"><button type="button" class="sort" data-sort-index="0">Device / Host</button></th>
+      {% for value, title in view.columns %}
+      <th scope="col" aria-sort="none"><button type="button" class="sort" data-sort-index="{{ loop.index }}">{{ title }}</button></th>
+      {% endfor %}
+    </tr></thead>
+    {% set silent = namespace(started=false) %}
+    {% for row in view.rows %}
+    {% set host = row.host %}
+    {% if row.silent and not silent.started %}
+    {% set silent.started = true %}
+    <tbody class="silent-summary">
+      <tr><td colspan="{{ view.columns | length + 1 }}">
+        <button type="button" class="silent-toggle" aria-expanded="false" data-silent-toggle>
+          <span class="silent-caret" aria-hidden="true">{{ icon("chevron") }}</span>
+          <span class="silent-text"><b data-silent-count>{{ view.silent_summary }}</b> <span class="muted">Select to list them.</span></span>
+        </button>
+      </td></tr>
+    </tbody>
+    {% endif %}
+    <tbody class="host{% if row.silent %} silent{% endif %}" data-address="{{ host.address }}" data-search="{{ row.search }}" data-isolation="{{ 1 if host.requires_isolation else 0 }}"{% for pillar, slug in row.statuses.items() %} data-status-{{ pillar }}="{{ slug }}"{% endfor %}>
+      <tr class="host-row">
+        <th scope="row" data-sort="{{ host.address }}">
+          <div class="device">
+            <button type="button" class="expand" aria-expanded="true" aria-controls="{{ row.ident }}" aria-label="Details for {{ host.address }}">{{ icon("chevron") }}</button>
+            <div>
+              <div class="device-id"><span class="mono">{{ host.address }}</span>{% if host.error %} <span class="text-rose" title="{{ host.error }}">{{ icon("alert", "Host error") }}</span>{% endif %}</div>
+              {% if host.hostname %}<div class="device-name">{{ host.hostname }}</div>{% endif %}
+              <div class="device-tags">
+                {% for label in row.platform %}<span class="chip">{{ label }}</span>{% endfor %}
+                {% for name in row.vectors %}{{ vector_chip(name) }}{% endfor %}
+                {% if host.requires_isolation %}<span class="chip chip-isolate">{{ icon("lock") }} Isolate</span>{% endif %}
+                {% for status, label, tip in row.support_chips %}{{ support_chip(status, label, tip) }}{% endfor %}
+                {% if row.coverage_chip %}<span class="chip chip-cover" title="{{ row.coverage_chip[1] }}">{{ row.coverage_chip[0] }}</span>{% endif %}
+                {% for label, tip in row.notices %}<span class="chip chip-warn" title="{{ tip }}">{{ icon("alert") }} {{ label }}</span>{% endfor %}
+              </div>
+            </div>
+          </div>
+        </th>
+        {% for cell in row.cells %}
+        <td class="heat-td" data-sort="{{ cell.badge.rank }}">
+          <button type="button" class="heat t-{{ cell.badge.slug }}" data-open="{{ cell.target }}" aria-controls="{{ row.ident }}" title="{{ cell.title }}">
+            <span class="heat-symbol" aria-hidden="true">{{ cell.symbol }}</span>
+            <span class="heat-text"><span class="heat-label">{{ cell.badge.label }}</span>{% if cell.algorithm %}<span class="heat-alg mono">{{ cell.algorithm }}{% if cell.more %} <span class="heat-more">+{{ cell.more }}</span>{% endif %}</span>{% endif %}</span>
+          </button>
+        </td>
+        {% endfor %}
+      </tr>
+      <tr class="host-detail" id="{{ row.ident }}">
+        <td colspan="{{ view.columns | length + 1 }}">
+          {% include "_drilldown.html" %}
+        </td>
+      </tr>
+    </tbody>
+    {% else %}
+    <tbody><tr><td colspan="{{ view.columns | length + 1 }}" class="muted">No hosts.</td></tr></tbody>
+    {% endfor %}
+  </table>
+  </div>
+  <ul class="heat-legend" aria-label="Matrix legend">
+    {% for slug, symbol, text in view.legend %}
+    <li><span class="heat-key t-{{ slug }}" aria-hidden="true">{{ symbol }}</span>{{ text }}</li>
+    {% endfor %}
+    <li class="muted">Rows are ordered worst first. Select a cell to open the host's evidence.</li>
+  </ul>
+</section>
+<p class="footnote">Generated {{ view.generated }} by netpqc {{ version }}. Tiers follow {{ view.standard }}; threat vectors and actions follow NSA CSA {{ view.advisory_id }}. "Exposed" counts classical-only cryptography (legacy or exposed tier).</p>
+</section>

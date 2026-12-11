@@ -1,0 +1,15 @@
+#!/bin/sh
+# Starts netpqc, setting it up first if needed (macOS, Linux). See README "Quick start".
+#   ./netpqc                 start the dashboard
+#   ./netpqc scan ...        any netpqc command
+#   ./netpqc setup --extras snmp,postgres
+dir=$(cd "$(dirname "$0")" && pwd -P) || exit 1
+for python in python3.13 python3.12 python3.11 python3 python; do
+    if command -v "$python" >/dev/null 2>&1; then
+        exec "$python" "$dir/bootstrap.py" "$@"
+    fi
+done
+echo "netpqc needs Python 3.11, 3.12 or 3.13, and none was found." >&2
+echo "  macOS: brew install python@3.12    Debian, Ubuntu: sudo apt install python3 python3-venv" >&2
+echo "Then run ./netpqc again." >&2
+exit 1

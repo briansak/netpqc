@@ -1,0 +1,121 @@
+# src/netpqc/rules/juniper.yaml
+# Every claim under pqc_features cites the Juniper document that makes it and the date it was
+# read. Juniper's own Feature Explorer (apps.juniper.net/feature-explorer) is the authority on
+# which platform gets which feature in which release; re-check it before relying on a version.
+schema_version: 1
+
+platforms:
+  # Junos OS Evolved first: its version strings end in "-EVO" and it shares the Junos name.
+  - name: "Juniper Junos OS Evolved"
+    os_family: "junos_evo"
+    match:
+      os_regex: "(?i)evolved|evo"
+
+    transport:
+      ssh:
+        # sntrup761x25519-sha512 is a pre-standard hybrid, not a CNSA 2.0 key exchange. No
+        # ML-KEM SSH key exchange is documented.
+        kex_ready:
+          - "sntrup761x25519-sha512"
+        kex_upgradable:
+          - "curve25519-sha256"
+          - "ecdh-sha2-nistp256"
+          - "ecdh-sha2-nistp384"
+          - "ecdh-sha2-nistp521"
+          - "diffie-hellman-group16-sha512"
+          - "diffie-hellman-group18-sha512"
+          - "diffie-hellman-group-exchange-sha256"
+        min_version_for_pqc: "25.4R1"
+        min_key_bits: 2048
+      tls:
+        min_version: "1.3"
+        cipher_ready:
+          - "TLS_AES_256_GCM_SHA384"
+          - "TLS_CHACHA20_POLY1305_SHA256"
+      ipsec:
+        ike_version_min: 2
+        groups_ready: []
+        groups_upgradable:
+          - "group19"
+          - "group20"
+
+    platform:
+      min_version_for_pqc: null
+      hardware_refresh_models: []
+
+    pqc_features:
+      - protocol: ssh
+        feature: "Hybrid sntrup761x25519-sha512 SSH key exchange (pre-standard, not a CNSA 2.0 algorithm)"
+        since: "25.4R1"
+        applies_to: "ACX, PTX and QFX Series"
+        enable: "set system services ssh key-exchange sntrup761x25519-sha512"
+        source: "https://www.juniper.net/documentation/us/en/software/junos/release-notes/25.4/junos-evo-release-notes-25.4r1/topics/new-features/feature-descriptions/Post-Quantum-Cryptography-2.html"
+        checked_on: 2026-12-09
+
+  - name: "Juniper Junos OS"
+    os_family: "junos"
+    match:
+      os_regex: "(?i)junos"
+
+    transport:
+      ssh:
+        kex_ready:
+          - "sntrup761x25519-sha512"
+        kex_upgradable:
+          - "curve25519-sha256"
+          - "ecdh-sha2-nistp256"
+          - "ecdh-sha2-nistp384"
+          - "ecdh-sha2-nistp521"
+          - "diffie-hellman-group16-sha512"
+          - "diffie-hellman-group18-sha512"
+          - "diffie-hellman-group-exchange-sha256"
+        min_version_for_pqc: "26.2R1"
+        min_key_bits: 2048
+      tls:
+        min_version: "1.3"
+        cipher_ready:
+          - "TLS_AES_256_GCM_SHA384"
+          - "TLS_CHACHA20_POLY1305_SHA256"
+      ipsec:
+        ike_version_min: 2
+        groups_ready: []               # Junos documents post-quantum pre-shared keys, not ML-KEM, for IKEv2
+        groups_upgradable:
+          - "group19"
+          - "group20"
+
+    platform:
+      min_version_for_pqc: null
+      hardware_refresh_models: []
+
+    pqc_features:
+      - protocol: ssh
+        feature: "Hybrid sntrup761x25519-sha512 SSH key exchange (pre-standard, not a CNSA 2.0 algorithm)"
+        since: "26.2R1"
+        enable: "set system services ssh key-exchange sntrup761x25519-sha512"
+        source: "https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/statement/system-edit-ssh-key-exchange.html"
+        checked_on: 2026-12-09
+      - protocol: ipsec
+        feature: "Post-quantum pre-shared keys in IKEv2 (RFC 8784), static or from a QKD system"
+        since: "22.4R1"
+        applies_to: "SRX1500, SRX4200, SRX4600, SRX5400/5600/5800 and vSRX 3.0 first; other SRX and MX platforms in later releases (see Feature Explorer). Needs the junos-ike package and Junos Key Manager"
+        enable: "create a key profile and reference it with ppk-profile on an IKEv2-only gateway"
+        source: "https://www.juniper.net/documentation/us/en/software/junos/release-notes/22.4/junos-release-notes-22.4r1/topics/new-features/feature-descriptions/vpns-5.html"
+        checked_on: 2026-12-09
+      - protocol: ipsec
+        feature: "ML-KEM key exchange in IKEv2 (RFC 9370 additional key exchange)"
+        since: null
+        applies_to: "Not found in Juniper's public documentation"
+        source: "https://networkingdocs.hpe.com/documentation/us/en/software/junos/pki/topics/concept/get-started-with-pqc.html"
+        checked_on: 2026-12-09
+      - protocol: tls
+        feature: "Post-quantum key exchange for TLS"
+        since: null
+        applies_to: "Not found in Juniper's public documentation"
+        source: "https://networkingdocs.hpe.com/documentation/us/en/software/junos/pki/topics/concept/get-started-with-pqc.html"
+        checked_on: 2026-12-09
+
+defaults:
+  unknown_on_missing_data: true
+  score_weights:
+    transport: 0.6
+    platform: 0.4

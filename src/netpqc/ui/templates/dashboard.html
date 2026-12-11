@@ -1,0 +1,262 @@
+{% macro method_checks(name, options) -%}
+{% for m in options %}
+<label class="check"><input type="checkbox" name="{{ name }}" value="{{ m.value }}"{{ " checked" if m.checked }}>
+  <span><span class="mono">{{ m.key }}</span> <small>{{ m.label }}: {{ m.hint }}</small></span></label>
+{% endfor %}
+{%- endmacro %}
+{% macro standard_select(ident) -%}
+<label for="{{ ident }}">Evaluation standard
+  <select id="{{ ident }}" name="eval_standard">
+    <option value="">Risk matrix only</option>
+    {% for value, label in standards %}<option value="{{ value }}"{{ " selected" if value == "CNSA_2_0" }}>{{ label }} findings</option>{% endfor %}
+  </select></label>
+{%- endmacro %}
+{% macro attest(ident) -%}
+<label class="check attest" for="{{ ident }}"><input type="checkbox" id="{{ ident }}" name="authorized" required>
+  <span>I am authorized to scan these targets, and the credentials used are read-only.</span></label>
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/png" href="/ui/static/logo.png">
+<title>NetPQC</title>
+<link rel="stylesheet" href="/ui/static/netpqc.css">
+<script src="/ui/static/report.js" defer></script>
+<script src="/ui/static/dashboard.js" defer></script>
+</head>
+<body data-scan-id="{{ scan_id if scan_id is not none else '' }}">
+{{ icon_sprite() }}
+<header class="appbar">
+  <a class="brand" href="/"><img class="brand-logo" src="/ui/static/logo.png" alt="" width="32" height="32"><span>NetPQC</span></a>
+  <label class="scan-picker"><span class="sr-only">Active scan</span>
+    <select id="scan-select" disabled><option value="">Loading scans…</option></select></label>
+  <span class="live" id="live" data-state="idle" role="status"><span class="dot" aria-hidden="true"></span><span id="live-text">Idle</span></span>
+  <span class="spacer"></span>
+  <button type="button" class="btn primary" id="new-scan">{{ icon("plus") }} New Scan</button>
+  <button type="button" class="btn" id="ipam-button" data-connected="false" aria-haspopup="dialog">{{ icon("database") }}<span class="dot" aria-hidden="true"></span><span id="ipam-button-text">Connect IPAM</span></button>
+  <div class="menu">
+    <button type="button" class="btn" id="export-button" aria-haspopup="menu" aria-expanded="false" aria-controls="export-list" disabled>{{ icon("download") }} Export {{ icon("chevron-down") }}</button>
+    <ul class="menu-list" id="export-list" role="menu" aria-labelledby="export-button" hidden>
+      <li role="none"><button type="button" role="menuitem" data-export="cbom">CBOM JSON <small>CycloneDX 1.6</small></button></li>
+      <li role="none"><button type="button" role="menuitem" data-export="csv">CSV <small>one row per finding</small></button></li>
+      <li role="none"><button type="button" role="menuitem" data-export="html">Standalone HTML <small>offline interactive report</small></button></li>
+      <li role="none"><button type="button" role="menuitem" data-export="json">JSON report <small>fleet summary and findings</small></button></li>
+    </ul>
+  </div>
+  <button type="button" class="btn icon-only" id="api-key-button" aria-label="API key">{{ icon("key") }}</button>
+</header>
+<main class="shell">
+  <section class="card progress-card" id="progress-card" aria-labelledby="progress-title" hidden>
+    <div class="progress-head">
+      <h2 id="progress-title">{{ icon("activity") }} Live scan <span class="mono" id="progress-scan"></span></h2>
+      <span class="badge" id="progress-status">pending</span>
+      <span class="spacer"></span>
+      <span class="muted mono" id="progress-count"></span>
+    </div>
+    <progress id="progress-bar" max="1" value="0" aria-labelledby="progress-title"></progress>
+    <div class="progress-stats" aria-live="polite">
+      <span>Phase <b id="progress-phase">—</b></span>
+      <span>Wave <b id="progress-wave">0</b></span>
+      <span>Hosts reached <b id="progress-reached">0</b></span>
+      <span>Failed <b id="progress-failed">0</b></span>
+    </div>
+    <div class="activity" aria-label="Current activity">
+      <div class="activity-head"><b>Working on</b><span class="muted" id="progress-activity-count"></span></div>
+      <ul class="activity-list" id="progress-activity"></ul>
+      <div class="activity-head"><b>Just finished</b></div>
+      <ul class="activity-list recent" id="progress-recent"></ul>
+    </div>
+    <div class="progress-stats"><span>Methods in this wave</span><span class="tags" id="progress-methods"></span></div>
+    <div class="progress-stats"><span>Hosts in this wave</span><span class="tags" id="progress-inflight"></span></div>
+    <ul class="events" id="progress-events" aria-label="Evaluated hosts"></ul>
+  </section>
+  <div id="report-slot" aria-live="polite">
+    <div class="card placeholder"><img class="placeholder-logo" src="/ui/static/logo.png" alt="" width="96" height="96"><p>Launch a <strong>New Scan</strong> to chart the fleet's PQC posture. <strong>Connect IPAM</strong> to pull hosts from NetBox or Nautobot.</p></div>
+  </div>
+</main>
+
+<dialog id="scan-dialog" aria-labelledby="scan-title">
+  <form id="manual-form" class="form" novalidate>
+    <div class="dialog-head"><h2 id="scan-title">{{ icon("play") }} New scan</h2>
+      <button type="button" class="btn ghost icon-only" data-close aria-label="Close">{{ icon("x") }}</button></div>
+    <div class="dialog-body">
+      <div class="banner compact" role="note">{{ icon("alert") }}<span>{{ warning }}</span></div>
+      <label for="targets">Targets
+        <textarea id="targets" name="targets" required spellcheck="false" placeholder="192.0.2.10&#10;198.51.100.0/28&#10;core-sw1.example.internal"></textarea>
+        <span class="hint">IP addresses, CIDR subnets or FQDNs; one per line or comma-separated.</span></label>
+      <fieldset class="pull" id="pull-section"><legend>{{ icon("database") }} Pull hosts from IPAM</legend>
+        <p class="hint" id="pull-off">No IPAM is connected. <button type="button" class="linklike" id="pull-connect">Connect IPAM</button> to add devices from NetBox or Nautobot to this scan.</p>
+        <div class="pull-on" id="pull-on" hidden>
+          <label for="pull-source" id="pull-source-label" hidden>IPAM <select id="pull-source" name="ipam_source"></select></label>
+          <div class="filter-row">
+            <label for="ipam-filter-kind">Filter by
+              <select id="ipam-filter-kind">
+                {% for value, label in ipam_filters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+            <label for="ipam-filter-value">Value <span class="hint">(NetBox slug or Nautobot name)</span>
+              <input id="ipam-filter-value" autocomplete="off" spellcheck="false" placeholder="dc1"></label>
+            <button type="button" class="btn" id="ipam-filter-add">{{ icon("plus") }} Add</button>
+          </div>
+          <div class="chips-input" id="ipam-filters" aria-live="polite" aria-label="Active filters"></div>
+          <div class="checks">
+            <label class="check"><input type="checkbox" name="auto_methods" checked><span>Auto methods <small>IKEv2 for VPN roles, Redfish for OOB</small></span></label>
+            <label class="check"><input type="checkbox" name="prefer_oob"><span>Prefer OOB address</span></label>
+            <label class="check"><input type="checkbox" name="include_oob_targets"><span>Also pull OOB address</span></label>
+          </div>
+          <div class="pull-actions">
+            <button type="button" class="btn" id="pull-hosts">{{ icon("download") }} Pull hosts</button>
+            <span class="hint" id="pull-result" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset><legend>Discovery methods</legend><div class="checks">{{ method_checks("method", methods) }}</div>
+        <details><summary>More methods</summary><div class="checks">{{ method_checks("method", more_methods) }}</div></details>
+      </fieldset>
+      <fieldset class="login" id="login-section" hidden><legend>{{ icon("lock") }} Device login</legend>
+        <label for="login-mode">Authenticate with
+          <select id="login-mode" name="login_mode">
+            <option value="server">Credentials configured on the server</option>
+            <option value="password">Username and password</option>
+            <option value="key">SSH private key (PKI)</option>
+          </select></label>
+        <div class="login-fields" id="login-fields" hidden>
+          <label for="login-user">Username<input id="login-user" name="login_user" autocomplete="off" spellcheck="false" placeholder="netpqc-ro"></label>
+          <label for="login-password" id="login-password-box" hidden>Password
+            <input id="login-password" name="login_password" type="password" autocomplete="new-password"></label>
+          <div class="login-key" id="login-key-box" hidden>
+            <label for="login-key">Private key
+              <textarea id="login-key" name="login_key" class="secret-text" autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+            <label class="file-pick">Load from file <input type="file" id="login-key-file" data-fill="login-key"></label>
+            <label for="login-passphrase">Key passphrase <span class="hint">(if the key is encrypted)</span>
+              <input id="login-passphrase" name="login_passphrase" type="password" autocomplete="new-password"></label>
+            <details><summary>SSH certificate (optional)</summary>
+              <label for="login-cert">OpenSSH user certificate <span class="hint">(signed by the device's trusted CA)</span>
+                <textarea id="login-cert" name="login_cert" autocomplete="off" spellcheck="false" placeholder="ssh-ed25519-cert-v01@openssh.com AAAA…"></textarea></label>
+              <label class="file-pick">Load from file <input type="file" id="login-cert-file" data-fill="login-cert"></label>
+            </details>
+          </div>
+          <p class="hint">Used for this scan only: kept in memory while it runs, never stored or shown again. Key logins work for SSH and NETCONF; RESTCONF needs a password.</p>
+        </div>
+        <div class="host-logins" id="host-logins">
+          <strong>Different login for specific hosts</strong>
+          <p class="hint">For a host or range that has its own account. The most specific match wins; every other host uses the login above. Each entry must fall inside the targets. Held in memory only, like the login above.</p>
+          <div id="host-login-list"></div>
+          <div><button type="button" class="btn" id="host-login-add">{{ icon("plus") }} Add a login for a host or range</button></div>
+        </div>
+        <template id="host-login-template">
+          <div class="host-login">
+            <div class="form-row">
+              <label>Host or range<input class="hl-target" autocomplete="off" spellcheck="false" placeholder="192.0.2.10 or 192.0.2.0/28"></label>
+              <label>Username<input class="hl-user" autocomplete="off" spellcheck="false" placeholder="netpqc-ro"></label>
+              <label>Authenticate with
+                <select class="hl-mode">
+                  <option value="password">Username and password</option>
+                  <option value="key">SSH private key (PKI)</option>
+                </select></label>
+            </div>
+            <label class="hl-password-box">Password
+              <input class="hl-password" type="password" autocomplete="new-password"></label>
+            <div class="hl-key-box" hidden>
+              <label>Private key
+                <textarea class="hl-key secret-text" autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+              <label class="file-pick">Load from file <input type="file" class="hl-key-file" data-fill-class=".hl-key"></label>
+              <label>Key passphrase <span class="hint">(if the key is encrypted)</span>
+                <input class="hl-passphrase" type="password" autocomplete="new-password"></label>
+            </div>
+            <button type="button" class="btn hl-remove">Remove</button>
+          </div>
+        </template>
+      </fieldset>
+      <fieldset class="login" id="snmp-section" hidden><legend>{{ icon("lock") }} SNMP login</legend>
+        <label for="snmp-mode">Authenticate with
+          <select id="snmp-mode" name="snmp_mode">
+            <option value="server">Credentials configured on the server</option>
+            <option value="2c">SNMPv2c community</option>
+            <option value="3">SNMPv3 (authPriv)</option>
+          </select></label>
+        <div class="login-fields" id="snmp-fields" hidden>
+          <label for="snmp-community" id="snmp-v2c-box" hidden>Community string
+            <input id="snmp-community" name="snmp_community" type="password" autocomplete="new-password" spellcheck="false">
+            <span class="hint">SNMPv2c sends the community in cleartext: use it on lab networks only, with a read-only view.</span></label>
+          <div class="login-fields" id="snmp-v3-box" hidden>
+            <div class="form-row">
+              <label for="snmp-user">Username<input id="snmp-user" name="snmp_user" autocomplete="off" spellcheck="false" placeholder="netpqc-ro"></label>
+              <label for="snmp-auth-protocol">Authentication
+                <select id="snmp-auth-protocol" name="snmp_auth_protocol"><option value="sha">SHA</option><option value="sha256">SHA-256</option></select></label>
+            </div>
+            <div class="form-row">
+              <label for="snmp-auth-key">Authentication passphrase
+                <input id="snmp-auth-key" name="snmp_auth_key" type="password" autocomplete="new-password"></label>
+              <label for="snmp-priv-key">Privacy passphrase (AES-128)
+                <input id="snmp-priv-key" name="snmp_priv_key" type="password" autocomplete="new-password"></label>
+            </div>
+          </div>
+          <p class="hint">Used for this scan only: kept in memory while it runs, never stored or shown again. Needs the <code>netpqc[snmp]</code> extra on the server.</p>
+        </div>
+      </fieldset>
+      <div class="form-row">
+        {{ standard_select("manual-standard") }}
+        <label for="lldp-depth">LLDP max depth<input id="lldp-depth" name="lldp_max_depth" type="number" min="0" max="5" placeholder="1"></label>
+        <label for="crawl-allowlist">Crawl allowlist<input id="crawl-allowlist" name="crawl_allowlist" placeholder="198.51.100.0/24" autocomplete="off" spellcheck="false"></label>
+      </div>
+      {{ attest("manual-authorized") }}
+      <div class="actions">
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary">{{ icon("play") }} Launch scan</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ipam-dialog" class="narrow" aria-labelledby="ipam-title">
+  <form id="ipam-form" class="form" novalidate>
+    <div class="dialog-head"><h2 id="ipam-title">{{ icon("database") }} Connect IPAM</h2>
+      <button type="button" class="btn ghost icon-only" data-close aria-label="Close">{{ icon("x") }}</button></div>
+    <div class="dialog-body">
+      <div class="staged" id="ipam-connected" aria-live="polite"></div>
+      <p class="hint">Connect NetBox or Nautobot to pull devices into a new scan. Use a <strong>read-only</strong> API token. netpqc only makes GET requests to this address.</p>
+      <div class="form-row">
+        <label for="ipam-kind">Type
+          <select id="ipam-kind" name="kind">
+            {% for value, label in ipam_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+      </div>
+      <label for="ipam-url">Address
+        <input id="ipam-url" name="url" required autocomplete="off" spellcheck="false" placeholder="netbox.example.net  or  https://10.0.0.5:8443"></label>
+      <p class="hint">Without <code>http://</code> or <code>https://</code>, <code>https://</code> is assumed (<code>http://</code> when plain HTTP is allowed under Advanced).</p>
+      <label for="ipam-token">API token
+        <input id="ipam-token" name="token" type="password" required autocomplete="new-password" spellcheck="false"></label>
+      <p class="hint">Create one under your NetBox / Nautobot profile, API Tokens, with write access off. The token is kept in this server's memory only (never saved, never shown again) and is forgotten when the server stops; to keep a connection, set <code>NETPQC_NETBOX_URL</code> and <code>NETPQC_NETBOX_TOKEN</code> (or the <code>NETPQC_NAUTOBOT_*</code> pair) instead.</p>
+      <details><summary>Advanced</summary><div class="checks">
+        <label class="check"><input type="checkbox" name="verify_tls" checked><span>Verify the TLS certificate <small>turn off only for a lab server with a self-signed certificate</small></span></label>
+        <label class="check"><input type="checkbox" name="allow_http"><span>Allow plain HTTP <small>the token is sent in clear text</small></span></label>
+      </div></details>
+      <div class="actions">
+        <button type="button" class="btn ghost" data-close>Close</button>
+        <button type="submit" class="btn primary">{{ icon("database") }} Connect</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="key-dialog" class="narrow" aria-labelledby="key-title">
+  <form method="dialog" class="form" id="key-form">
+    <div class="dialog-head"><h2 id="key-title">{{ icon("key") }} API key</h2></div>
+    <div class="dialog-body">
+      <p class="hint" id="key-reason">This server requires an API key.</p>
+      <p class="hint">The key is set by whoever runs the server. If you started it with <code>netpqc serve</code>, use the sign-in link it printed (it opens this page already signed in). Otherwise use a key from the server's <code>NETPQC_API_KEYS</code> setting.</p>
+      <label for="key-input">Key<input id="key-input" name="key" type="password" autocomplete="off" spellcheck="false"></label>
+      <p class="hint">Kept in this browser tab only (sessionStorage) and sent as the X-API-Key header.</p>
+      <div class="actions">
+        {# Save comes first: Enter submits with the first submit button. #}
+        <button type="submit" value="save" class="btn primary">Save</button>
+        <button type="submit" value="clear" class="btn ghost">Forget key</button>
+        <button type="submit" value="cancel" class="btn ghost">Cancel</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

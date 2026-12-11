@@ -1,0 +1,48 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+
+# Test artifacts and coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+junit*.xml
+.tox/
+.nox/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Local environment and secrets (.env.example is tracked)
+.env
+.env.*
+!.env.example
+
+# Scan reports written locally (top level only; src/netpqc/reports is source)
+/reports/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Written by the ./netpqc launcher
+.netpqc-setup.log

@@ -1,0 +1,247 @@
+{% from "_macros.html" import badge, grade, tag, tags, vector_chip, support_chip, support_list %}
+<div class="drill">
+  <header class="drill-head">
+    <div>
+      <p class="crumb">Scan #{{ view.report.scan.id }} <span aria-hidden="true">›</span> Hosts <span aria-hidden="true">›</span> <span class="mono">{{ host.address }}</span></p>
+      <h3 class="drill-title"><span class="mono">{{ host.address }}</span> {{ badge(row.cells[0].badge) }}</h3>
+      <p class="drill-sub">
+        <span{% if not host.hostname %} class="muted"{% endif %}>{{ host.hostname or "No DNS name" }}</span>
+        {% set platform = [host.vendor, host.model, host.os_name, host.os_version] | select | join(" ") %}
+        {% if platform %}<span>{{ platform }}</span>{% endif %}
+        {% if row.ports %}<span class="mono">{{ row.ports | join(", ") }}</span>{% endif %}
+        <span>evaluated {{ time(host.evaluated_at) }}</span>
+        {% if host.discovered_via %}<span>via <span class="mono">{{ host.discovered_via }}</span></span>{% endif %}
+      </p>
+      <div class="device-tags">
+        <span class="chip" title="Harvest now, decrypt later">HNDL {{ row.hndl.label | lower }}</span>
+        <span class="chip" title="Trust now, forge later">TNFL {{ row.tnfl.label | lower }}</span>
+        {% if host.requires_isolation %}<span class="chip chip-isolate" title="{{ host.isolation_reasons | join('; ') }}">{{ icon("lock") }} Isolate (CSA Action 6)</span>{% endif %}
+        {% for status, label, tip in row.support_chips %}{{ support_chip(status, label, tip) }}{% endfor %}
+      </div>
+    </div>
+    {% if rescan %}
+    <div class="drill-actions">
+      <button type="button" class="btn" data-rescan="{{ host.address }}" data-methods="{{ row.rescan_methods | join(',') }}" data-standard="{{ view.eval_standard }}">{{ icon("refresh") }} Re-scan this host</button>
+    </div>
+    {% endif %}
+  </header>
+  {% if host.error %}<p class="drill-error">{{ icon("alert") }} <span class="mono">{{ host.error }}</span></p>{% endif %}
+
+  {% if row.support %}
+  <section class="panel support-panel" id="{{ row.ident }}-support">
+    <header class="probe-head"><h3>{{ icon("terminal") }} Support and remediation</h3></header>
+    <p class="probe-summary"><strong>Not supported</strong> means no compliant option is accepted, so the fix is an upgrade, a replacement or isolation. <strong>Supported, not enforced</strong> means a compliant option is accepted next to non-compliant ones, so the fix is a configuration change.</p>
+    {{ support_list(row.support) }}
+  </section>
+  {% endif %}
+
+  <div class="service-grid">
+      {% set seen = namespace(anchors=[]) %}
+      {% for card in row.cards %}
+      <section class="panel probe-card"{% if card.anchor not in seen.anchors %} id="{{ row.ident }}-{{ card.anchor }}"{% set seen.anchors = seen.anchors + [card.anchor] %}{% endif %}>
+        <header class="probe-head">
+          <h3>{{ icon("terminal") }} <span class="mono">{{ card.title }}</span></h3>
+          {{ badge(tier(card.tier)) }}
+        </header>
+        <p class="probe-summary">{{ card.summary }}</p>
+        {% if card.supports %}<div class="probe-support">{% for s in card.supports %}{{ support_chip(s.status, s.label ~ ": " ~ s.chip, s.text) }}{% endfor %}</div>{% endif %}
+        {% if card.facts %}
+        <dl class="kv">
+          {% for label, value in card.facts %}<dt>{{ label }}</dt><dd class="mono">{{ value }}</dd>{% endfor %}
+        </dl>
+        {% endif %}
+        {% if card.host_keys %}
+        <h4>Host keys</h4>
+        <ul class="host-keys">
+          {% for key in card.host_keys %}
+          <li>
+            <div><span class="mono">{{ key.description }}</span>{% if key.fingerprint %}<div class="fingerprint mono">{{ key.fingerprint }}</div>{% endif %}</div>
+            {% if key.grade %}{{ grade(key.grade) }}{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if card.groups %}
+        <h4>Algorithms offered, graded against {{ view.standard }}</h4>
+        <div class="graded-groups">
+          {% for group in card.groups %}
+          <div class="graded-group">
+            <h5>{{ group.title }}</h5>
+            <ul class="graded">
+              {% for g in group.grades %}<li><span class="mono">{{ g.name }}</span>{{ grade(g) }}</li>{% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% for note in card.notes %}<p class="muted">{{ note }}</p>{% endfor %}
+      </section>
+      {% endfor %}
+
+      {% if host.config_protocols %}
+      {% set class_labels = {"asymmetric": "Public-key", "symmetric_psk": "Pre-shared key", "weak": "Weak"} %}
+      <section class="panel" id="{{ row.ident }}-config-protocols">
+        <header class="probe-head">
+          <h3>{{ icon("terminal") }} Configured protocols</h3>
+          {{ badge(tier(host.config_protocols.tier.value)) }}
+        </header>
+        <p class="probe-summary">Read from the device configuration; each is rated by what its security rests on.</p>
+        <ul class="graded cfg-protocols">
+          {% for a in host.config_protocols.assessments %}
+          <li>
+            <div><span class="mono">{{ a.name }}</span>{% if a.kind %} <span class="chip cfg-class cfg-{{ a.kind }}">{{ class_labels.get(a.kind, a.kind) }}</span>{% endif %}{% if a.note %}<div class="muted">{{ a.note }}</div>{% endif %}</div>
+            {{ badge(tier(a.tier.value)) }}
+          </li>
+          {% endfor %}
+        </ul>
+        {% for note in host.config_protocols.notes %}<p class="muted">{{ note }}</p>{% endfor %}
+        {% if host.config_protocols.remediation %}<p class="muted">{{ host.config_protocols.remediation }}</p>{% endif %}
+      </section>
+      {% endif %}
+
+      {% if row.certificates %}
+      <section class="panel" id="{{ row.ident }}-certificates">
+        <h3>{{ icon("certificate") }} Certificates</h3>
+        <div class="telemetry">
+          {% for c in row.certificates %}
+          <div class="telemetry-block">
+            <h4><span class="mono">{{ c.cert.where }}</span> <span class="badge t-{{ c.expiry_slug }}">{{ c.expiry }}</span>{% if c.cert.self_signed %} <span class="chip">self-signed</span>{% endif %}</h4>
+            <dl class="kv">
+              <dt>Subject</dt><dd class="mono">{{ c.cert.subject or "—" }}</dd>
+              <dt>Issuer</dt><dd class="mono">{{ c.cert.issuer or "—" }}</dd>
+              <dt>Public key</dt><dd>{{ tag(c.cert.public_key) }}</dd>
+              <dt>Signature</dt><dd>{{ tags([c.cert.signature_algorithm] | select | list) }}</dd>
+              <dt>Validity</dt><dd class="mono">{{ time(c.cert.not_before) }} → {{ time(c.cert.not_after) }}</dd>
+              <dt>SANs</dt><dd>{{ tags(c.cert.dns_names) }}</dd>
+              <dt>SCTs</dt><dd class="mono">{{ c.cert.sct_count }}</dd>
+            </dl>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+      {% else %}
+      <span id="{{ row.ident }}-certificates" hidden></span>
+      {% endif %}
+
+      {% if not row.cards and not row.certificates %}
+      <section class="panel"><p class="muted">No handshake was observed for this host (no probe ran or it did not answer).</p></section>
+      {% endif %}
+  </div>
+
+  {% if row.transcripts %}
+  {% set exchanges = row.transcripts | map(attribute="steps") | map("length") | sum %}
+  <details class="evidence" data-evidence aria-label="Evidence transcript for {{ host.address }}">
+    <summary class="evidence-toggle">{{ icon("chevron") }}
+      <span class="when-closed">Show evidence transcript</span><span class="when-open">Hide evidence transcript</span>
+      <span class="muted">{{ row.transcripts | map(attribute="title") | join(", ") }} · {{ exchanges }} steps</span></summary>
+    <div class="evidence-body">
+      {% for tr in row.transcripts %}
+      <div class="transcript" data-transcript>
+        <div class="transcript-head">
+          <h4><span class="mono">{{ tr.title }}</span> <span class="muted">{{ tr.started }}</span></h4>
+          <button type="button" class="btn ghost btn-sm" data-copy-transcript>{{ icon("copy") }} <span data-copy-label>Copy transcript</span></button>
+        </div>
+        <ol class="timeline">
+          {% for s in tr.steps %}
+          <li class="o-{{ s.outcome }}">
+            <time class="mono">{{ s.time }}</time>
+            <div class="step-body">
+              <strong>{{ s.title }}</strong>
+              {% if s.sent %}<pre class="sent"><span class="dir" aria-label="sent">→</span> {{ s.sent }}</pre>{% endif %}
+              {% if s.received %}<pre class="received"><span class="dir" aria-label="received">←</span> {{ s.received }}</pre>{% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+        <pre class="transcript-text" hidden>{{ tr.text }}</pre>
+      </div>
+      {% endfor %}
+    </div>
+  </details>
+  {% else %}
+  <section class="panel evidence-none" aria-label="Evidence transcript for {{ host.address }}">
+    <h3>{{ icon("list") }} Evidence transcript</h3>
+    <p class="muted">No wire transcript was recorded for this host: it was scanned by an older version, rated from device configuration, or no probe ran.</p>
+  </section>
+  {% endif %}
+
+  <section class="panel panel-plan">
+    <h3>{{ icon("list") }} Remediation plan</h3>
+    {% if row.steps %}
+    <ol class="steps">
+      {% for step in row.steps %}
+      <li>
+        <div class="step-head">
+          {% if step.badge %}{{ badge(step.badge) }}{% endif %}
+          <strong>{{ step.label }}</strong>
+          {% if step.vector and step.vector != "N/A" %}{{ vector_chip(step.vector) }}{% endif %}
+        </div>
+        <p>{{ step.text }}</p>
+        {% if step.action %}<p class="step-action">{{ step.action }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted">Nothing to remediate.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel" id="{{ row.ident }}-basis">
+    <h3>{{ icon("radar") }} How each pillar was rated</h3>
+    {% if row.pillars %}
+    <div class="table-scroll">
+    <table class="basis">
+      <thead><tr><th scope="col">Pillar</th><th scope="col">Tier</th><th scope="col">Rated from</th><th scope="col">Source</th></tr></thead>
+      <tbody>
+      {% for p in row.pillars %}
+      <tr>
+        <th scope="row">{{ p.title }}</th>
+        <td>{{ badge(p.badge) }}</td>
+        <td>
+          {% if p.items %}<span class="tags">{% for name, b, note in p.items %}{{ tag(name, b.slug, b.label ~ (": " ~ note if note else "")) }}{% endfor %}</span>{% endif %}
+          {% for note in p.notes %}<p class="muted">{{ note }}</p>{% endfor %}
+        </td>
+        <td class="mono">{{ p.source or "—" }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">No pillar was rated for this host.</p>
+    {% endif %}
+    <dl class="facts facts-grid">
+      <div><dt>Protocol versions</dt><dd>{{ tags(host.protocol_versions) }}</dd></div>
+      <div><dt>Sources</dt><dd>{% if host.sources %}<span class="tags">{% for k, v in host.sources | dictsort %}{{ tag(k ~ ": " ~ v) }}{% endfor %}</span>{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>Coverage</dt><dd>{% if host.coverage %}<span class="badge cov-{{ host.coverage.level }}">{{ host.coverage.label }}</span>{% if host.coverage.vendor_source %} <span class="muted">vendor via {{ host.coverage.vendor_source | replace("_", " ") }}</span>{% endif %}{% if host.coverage.gaps %}<ul class="gaps">{% for gap in host.coverage.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>Isolation</dt><dd>{% if host.requires_isolation %}<span class="badge t-exposed">Required</span> {{ host.isolation_reasons | join("; ") }}{% else %}<span class="muted">Not required</span>{% endif %}</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <h3>{{ icon("shield") }} Findings <span class="muted mono">({{ row.findings | length }})</span></h3>
+    {% if row.findings %}
+    <div class="table-scroll">
+    <table class="findings">
+      <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Threat</th><th scope="col">CSA action</th><th scope="col">Remediation</th></tr></thead>
+      <tbody>
+      {% for fv in row.findings %}
+      {% set f = fv.finding %}
+      <tr>
+        <td><span class="badge sev-{{ f.severity.value }}">{{ f.severity.value }}</span><div class="muted">{{ f.pqc_status.value }}</div></td>
+        <td><strong>{{ f.title }}</strong>{% if f.finding_code %} <span class="tag t-na">{{ f.finding_code }}</span>{% endif %}
+          {% if f.description %}<p class="muted">{{ f.description }}</p>{% endif %}
+          {% if fv.evidence %}<details><summary>Raw evidence</summary><pre>{{ fv.evidence }}</pre></details>{% endif %}</td>
+        <td>{% if f.threat_vector and f.threat_vector.value != "N/A" %}{{ vector_chip(f.threat_vector.value) }}{% else %}<span class="muted">{{ f.threat_vector.value if f.threat_vector else "—" }}</span>{% endif %}</td>
+        <td>{{ f.csa_action_reference or "—" }}</td>
+        <td>{{ f.remediation or "—" }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">No findings.</p>
+    {% endif %}
+  </section>
+</div>

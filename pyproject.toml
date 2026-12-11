@@ -1,0 +1,96 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netpqc"
+version = "0.1.0"
+description = "Open-source, multi-vendor post-quantum cryptography (PQC) readiness scanner for network devices."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "briansak" }]
+keywords = ["post-quantum", "pqc", "cnsa-2.0", "cryptography", "network-security", "scanner", "cbom"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Security :: Cryptography",
+    "Topic :: System :: Networking :: Monitoring",
+]
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "pydantic>=2.6",
+    "netmiko>=4.3",
+    "pyyaml>=6.0",
+    "keyring>=24.0",
+    # Already required by paramiko (Netmiko); listed because certificate parsing uses it.
+    "cryptography>=42",
+    # Already required by NAPALM; listed because the dashboard and HTML report use it.
+    "jinja2>=3.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/briansak/netpqc"
+Documentation = "https://github.com/briansak/netpqc/tree/main/docs"
+Issues = "https://github.com/briansak/netpqc/issues"
+Changelog = "https://github.com/briansak/netpqc/blob/main/CHANGELOG.md"
+
+[project.scripts]
+netpqc = "netpqc.cli:main"
+
+[project.optional-dependencies]
+# Use Postgres instead of the default SQLite.
+postgres = ["psycopg[binary]>=3.1"]
+# SNMP vendor detection and CDP/LLDP neighbor table walks (see netpqc.discovery.snmp).
+snmp = ["pysnmp>=7.1,<8"]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27",  # required by FastAPI's TestClient
+    "ruff>=0.4",
+    "mypy>=1.9",
+    "types-PyYAML",
+    "jsonschema>=4.18",  # CBOM tests validate against the vendored CycloneDX 1.6 schema
+    "types-jsonschema",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# Ship the YAML rules files inside the wheel.
+[tool.setuptools.package-data]
+netpqc = ["rules/*.yaml", "standards/*.yaml", "ui/static/*", "ui/templates/*.html", "db/migrations/*.mako", "db/migrations/*.py", "db/migrations/versions/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["netmiko.*", "paramiko.*"]
+ignore_missing_imports = true
+
+[tool.ruff.lint.per-file-ignores]
+"src/netpqc/collectors/_cisco_samples.py" = ["E501"]
