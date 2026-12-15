@@ -6,6 +6,35 @@ All notable changes to netpqc are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-14
+
+### Changed
+
+- Arista EOS SSH is rated for post-quantum key exchange from 4.37.0F: `mlkem768x25519-sha256`
+  counts as ready, and the pre-standard `sntrup761x25519-sha512` as ready but not a CNSA 2.0
+  algorithm. 0.1.2 said EOS had no post-quantum SSH key exchange. 4.37.0F is the first release
+  whose manual lists it; an earlier release may also have it, which is not confirmed. The
+  default key-exchange list is not documented.
+- Arista EOS SSH rates four more classical names as upgradable rather than vulnerable:
+  `curve25519-sha256@libssh.org`, `diffie-hellman-group14-sha1`,
+  `diffie-hellman-group18-sha512` and `diffie-hellman-group-exchange-sha256`.
+- PAN-OS 12.1 administrative SSH rates `diffie-hellman-group14-sha1` and
+  `diffie-hellman-group14-sha384` as upgradable rather than vulnerable (from the 12.1
+  admin-session table).
+- The Fortinet HTTPS feature notes say there is no CLI setting for the groups and that ML-DSA-65
+  server authentication is negotiated when the client supports it. The PAN-OS TLS feature notes
+  spell out the service-profile steps and that PQC certificates cannot be selected. Text only;
+  no rating changes.
+
+### Documentation
+
+- `docs/boot-verification-baseline.md` records the checked Juniper, PAN-OS, Arista and HPE Aruba
+  facts, read-only command tables, and the claims that the vendors' own pages do not support.
+  The Arista SSH claim in 0.1.2 is superseded.
+- The vendor table in `docs/vendors.md` gives 4.37.0F as the first documented Arista SSH release.
+- The HPE Aruba rules have a comment: on a legacy TPM 1.2 switch the device-identity certificate
+  allows only TLS 1.2, so TLS 1.3 may be unavailable whatever the release. No rule changed.
+
 ## [0.1.2] - 2026-12-14
 
 ### Added

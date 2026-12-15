@@ -12,16 +12,27 @@ platforms:
 
     transport:
       ssh:
-        # No post-quantum SSH key exchange is documented for EOS.
-        kex_ready: []
+        # The EOS 4.37.0F User Guide (3.7.18 key-exchange) lists three post-quantum hybrids for
+        # "management ssh". sntrup761x25519-sha512 is pre-standard, not a CNSA 2.0 algorithm. The
+        # default list is not documented, so a switch that has not been configured may not offer
+        # them. The classical names are the EOS list, re-read 2026-12-14; EOS spells the first one
+        # curve25519-sha256@libssh.org.
+        kex_ready:
+          - "mlkem768x25519-sha256"
+          - "sntrup761x25519-sha512"
+          - "sntrup761x25519-sha512@openssh.com"
         kex_upgradable:
           - "curve25519-sha256"
+          - "curve25519-sha256@libssh.org"
           - "ecdh-sha2-nistp256"
           - "ecdh-sha2-nistp384"
           - "ecdh-sha2-nistp521"
+          - "diffie-hellman-group14-sha1"
           - "diffie-hellman-group14-sha256"
           - "diffie-hellman-group16-sha512"
-        min_version_for_pqc: null
+          - "diffie-hellman-group18-sha512"
+          - "diffie-hellman-group-exchange-sha256"
+        min_version_for_pqc: "4.37.0F"
         min_key_bits: 2048
       tls:
         min_version: "1.3"
@@ -51,11 +62,12 @@ platforms:
         source: "https://cdn.as212934.net/firmware/routers/arista/release-notes/4.35/RN-4.35.0F-v1.0.pdf"
         checked_on: 2026-12-09
       - protocol: ssh
-        feature: "Post-quantum SSH key exchange"
-        since: null
-        applies_to: "Not found in Arista's public documentation"
-        source: "https://cdn.as212934.net/firmware/routers/arista/release-notes/4.35/RN-4.35.0F-v1.0.pdf"
-        checked_on: 2026-12-09
+        feature: "Hybrid SSH key exchange: mlkem768x25519-sha256, and the pre-standard sntrup761x25519-sha512 (not a CNSA 2.0 algorithm)"
+        since: "4.37.0F"
+        applies_to: "A software feature of management ssh, treated as all EOS models. 4.37.0F is the first release whose manual documents it; the 4.36.0.1F, 4.36.1F and 4.36.2F release notes do not mention it (the 4.36.0F notes were not read), so an earlier release is possible. The default key-exchange list is not documented"
+        enable: "management ssh > key-exchange mlkem768x25519-sha256 (list the classical algorithms after it to stay compatible)"
+        source: "https://www.arista.com/assets/data/pdf/user-manual/EOS-User-Manual.pdf"
+        checked_on: 2026-12-14
       - protocol: ipsec
         feature: "ML-KEM key exchange in IKEv2"
         since: null

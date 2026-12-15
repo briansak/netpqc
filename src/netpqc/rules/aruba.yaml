@@ -9,6 +9,9 @@
 # pqc_features, each with its source. AOS-CX TLS: the minimum version is configurable as 1.2
 # (default) or 1.3, and TLS 1.3 has five RFC 8446 suites
 # (https://arubanetworking.hpe.com/techdocs/AOS-CX/10.17.1000/HTML/Security_5420_6200_6300_6400/GUID-8C3E3DFA-FAB5-493E-B9A9-D93776B3AEA0.html).
+# On a switch with a legacy TPM 1.2 the device-identity certificate allows only TLS 1.2 (same page),
+# so TLS 1.3 may be unavailable on older models whatever the release. The TLS key-exchange priority
+# lists in the 10.17 Security Guide hold no post-quantum group.
 schema_version: 1
 
 platforms:

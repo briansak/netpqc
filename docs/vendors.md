@@ -71,7 +71,7 @@ date, not that the vendor confirms the gap.
 | --- | --- | --- |
 | Junos OS | 26.2R1 | SSH sntrup761 (pre-standard) 26.2R1; IPsec post-quantum pre-shared keys 22.4R1 (some SRX); no ML-KEM, no TLS |
 | Junos OS Evolved | 25.4R1 | SSH sntrup761 (pre-standard) 25.4R1 (ACX, PTX, QFX) |
-| Arista EOS | none documented | TLS 1.3 ML-KEM groups 4.35.0F; none for SSH or IPsec |
+| Arista EOS | 4.37.0F | TLS 1.3 ML-KEM groups 4.35.0F; SSH mlkem768x25519 and sntrup761 4.37.0F (first documented); none for IPsec |
 | PAN-OS | none documented | IPsec hybrid keys 11.2 (pre-shared keys 11.1); TLS 12.1.2; none for SSH |
 | FortiOS | 8.0.0 | SSH ML-KEM 8.0.0; IPsec ML-KEM (RFC 9370) 7.6.1, FIPS 203 groups ML-KEM-512/768/1024; HTTPS management 7.6.5 |
 | FortiWeb | none documented | TLS 1.3 ML-KEM groups and ML-DSA signatures 8.0.3 (WAF listener and backend connection); SSH and IPsec not read |

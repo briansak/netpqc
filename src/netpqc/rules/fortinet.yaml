@@ -53,7 +53,7 @@ platforms:
       - protocol: tls
         feature: "Hybrid X25519MLKEM768 for the HTTPS management interface, negotiated automatically"
         since: "7.6.5"
-        applies_to: "Administrative GUI only; PQC groups are unavailable in FIPS-CC mode"
+        applies_to: "Administrative GUI only, with no CLI setting for the groups; ML-DSA-65 server authentication is negotiated too when the client supports it. PQC groups are unavailable in FIPS-CC mode"
         source: "https://docs.fortinet.com/document/fortigate/7.6.0/new-features/980825"
         checked_on: 2026-12-09
       - protocol: ipsec
