@@ -99,6 +99,34 @@
       </section>
       {% endif %}
 
+      {% if host.signed_components %}
+      <section class="panel" id="{{ row.ident }}-software-signatures">
+        <header class="probe-head">
+          <h3>{{ icon("signature") }} Software signatures</h3>
+          {% if host.software_signing %}{{ badge(tier(host.software_signing.tier.value)) }}{% endif %}
+        </header>
+        <p class="probe-summary">Each signed part of the running software, read from the device. Rated against CNSA 2.0 by its signature; does not change the host's tiers.</p>
+        <div class="table-scroll">
+        <table class="basis signed-components">
+          <thead><tr><th scope="col">Component</th><th scope="col">Image</th><th scope="col">Signature</th><th scope="col">Hash</th><th scope="col">Signer</th><th scope="col">Rating</th></tr></thead>
+          <tbody>
+          {% for c in host.signed_components %}
+          <tr>
+            <th scope="row" class="mono">{{ c.name }}</th>
+            <td>{{ c.image_type or "—" }}</td>
+            <td class="mono">{{ c.signature_algorithm or "—" }}{% if c.variant and c.variant != c.signature_algorithm %} <span class="muted">{{ c.variant }}</span>{% endif %}</td>
+            <td class="mono">{{ c.hash_algorithm or "—" }}</td>
+            <td class="mono">{{ c.signer or "—" }}</td>
+            <td>{% if c.tier %}{{ badge(tier(c.tier.value)) }}{% else %}<span class="muted">not rated</span>{% endif %}{% if c.note %}<div class="muted">{{ c.note }}</div>{% endif %}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% if host.software_signing %}{% for note in host.software_signing.notes %}<p class="muted">{{ note }}</p>{% endfor %}{% if host.software_signing.remediation %}<p class="muted">{{ host.software_signing.remediation }}</p>{% endif %}{% endif %}
+      </section>
+      {% endif %}
+
       {% if row.certificates %}
       <section class="panel" id="{{ row.ident }}-certificates">
         <h3>{{ icon("certificate") }} Certificates</h3>

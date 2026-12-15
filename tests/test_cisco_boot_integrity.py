@@ -1,8 +1,8 @@
 """Cisco Secure Boot, trust anchor and boot measurements from the platform commands.
 
-``VIRTUAL_*`` outputs are from a virtual Catalyst 9000 (C9KV-UADP-8P, IOS-XE 17.15.01) and
-``PHYSICAL_*`` outputs from a physical Catalyst 9200CX (IOS-XE 26.02.01). Device-specific values
-(boot and PCR hashes) are replaced with zeros; the shape of the output is what is tested.
+``VIRTUAL_*`` outputs were captured from a live Cisco DevNet sandbox switch (a virtual Catalyst
+9000, C9KV-UADP-8P, IOS-XE 17.15.01) and ``PHYSICAL_*`` outputs from a physical Catalyst 9200CX
+(IOS-XE 26.02.01) in the same sandbox, so both forms come from devices.
 """
 
 from __future__ import annotations
@@ -39,18 +39,18 @@ Switch 1:
 """
 VIRTUAL_AUTHENTICITY = "The process for the command is not responding or is otherwise unavailable\n"
 
-# A physical Catalyst 9200CX (C9200CX-12P-2X2G, IOS-XE 26.02.01), trimmed.
+# A physical Catalyst 9200CX (C9200CX-12P-2X2G, IOS-XE 26.02.01) on the same sandbox, trimmed.
 PHYSICAL_INTEGRITY = """\
 Platform: C9200CX-12P-2X2G
 Boot 0 Version: ML.v0
-Boot 0 Hash: 0000000000000000000000000000000000000000000000000000000000000000
-Boot Loader Version: System Bootstrap, Version 26.1.2r [FC1], RELEASE SOFTWARE (P)
-Boot Loader Hash: 0000000000000000000000000000000000000000000000000000000000000000
+Boot 0 Hash: 5F336AA8E411C443FBC0953453D342280D73B5B7973763630D1A6B67F8007D40
+Boot Loader Version: System Bootstrap, Version 26.1.2r [FC1], RELEASE SOFTWARE (P) 
+Boot Loader Hash: 90071CD6DCB93739F1BA3AA55AB95D8221CE4D36C6CDD5E0685A01EA6F1DC6A2
 OS Version: 26.02.01
 OS Hashes:
-cat9k_lite-rpboot.26.02.01.SPA.pkg: 0000000000000000000000000000000000000000000000000000000000000000
-PCR0: 0000000000000000000000000000000000000000000000000000000000000000
-PCR8: 0000000000000000000000000000000000000000000000000000000000000000
+cat9k_lite-rpboot.26.02.01.SPA.pkg: A55068E63E96DEBDBE6B0C2C59DBE20C27F68E94B6EA72D049B30E3AB027204C
+PCR0: 900CEDD2B09035C90B5EAA29E405E1F76833921FC4E5B6D3855F42AA2B95EF2B
+PCR8: 5ED9A53E51E700C3AE93292D6E842423AA64C7B6E9B82DBB79AA9F2FE6827FC6
 """
 PHYSICAL_AUTH = "Switch 1: \n    Mainboard Authentication:     Passed\n\n"
 PHYSICAL_AUTHENTICITY = """\

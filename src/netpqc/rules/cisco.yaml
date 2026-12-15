@@ -47,6 +47,34 @@ platforms:
       hardware_refresh_models:            # Models that can never reach ready
         - "ISR4321"                        # Matched as a substring of PlatformInfo.model
 
+    # What Cisco documents, each with its source. These add "vendor path" notes only; they never
+    # change a rating. Every one is limited to the Cisco 8000 Series Secure Routers: no Catalyst
+    # 9000 PQC document was found. Read 2026-12-14. Note the min_version_for_pqc of 17.15.01
+    # above is not supported by any of these pages (they say 26.1); see
+    # docs/boot-verification-baseline.md before relying on it.
+    pqc_features:
+      - protocol: ssh
+        feature: "Hybrid ML-KEM SSH key exchange (mlkem768nistp256-sha256, mlkem1024nistp384-sha384, mlkem768x25519-sha256), not enabled by default"
+        since: "26.1"
+        enable: "ip ssh server algorithm kex mlkem768nistp256-sha256"
+        applies_to: "Cisco 8100, 8200, 8300, 8400 and 8500 Series Secure Routers in autonomous mode; not supported in FIPS mode"
+        source: "https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/pqc-for-ssh.html"
+        checked_on: 2026-12-14
+      - protocol: ipsec
+        feature: "ML-KEM (mlkem768, mlkem1024) key exchange in IKEv2 proposals; not supported on IKEv1 or GETVPN"
+        since: "26.1"
+        enable: "pqc mlkem768 mlkem1024 optional, in the crypto ikev2 proposal"
+        applies_to: "Cisco 8000 Series Secure Routers in autonomous mode"
+        source: "https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html"
+        checked_on: 2026-12-14
+      - protocol: tls
+        feature: "ML-KEM (p521_mlkem1024) in the SD-WAN control connection over TLS 1.3"
+        since: "26.2.1"
+        enable: "SD-WAN Manager: Common Control Component Settings > Security, Control Connection Protocol = TLS"
+        applies_to: "Cisco 8000 Series Secure Routers running Catalyst SD-WAN 26.2.1; this is the SD-WAN control plane, not the device's HTTPS or RESTCONF server"
+        source: "https://www.cisco.com/c/en/us/td/docs/routers/sdwan/26x-later/security/security-configuration-guide/sd-wan-ikev2-and-post-quantum-encryption.html"
+        checked_on: 2026-12-14
+
   - name: "Cisco IOS (classic)"
     os_family: "ios"
     match:

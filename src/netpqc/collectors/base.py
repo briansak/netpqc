@@ -187,6 +187,19 @@ class CryptoConfig(_Model):
     listening_tcp_collected: bool = False
 
 
+class SignedComponent(_Model):
+    """One signed part of the software: a package, the system image, ROMMON or the Microloader."""
+
+    name: str  # "SYSTEM IMAGE", "ROMMON", "PACKAGE cisco9k-rpbase....pkg", or "image"
+    image_type: str | None = None  # "Production", "Special" (not a release build), "Release"
+    # Normalized: "MLDSA87" (ML-DSA with its variant), "LMS", "2048-bit RSA", "HMAC", ...
+    signature_algorithm: str | None = None
+    variant: str | None = None  # ML-DSA variant ("87") or LMS mode ("LMS_SHA256_M24_H20")
+    hash_algorithm: str | None = None  # e.g. "SHA512"
+    signer: str | None = None
+    verifier: str | None = None
+
+
 class BootIntegrity(_Model):
     """Secure platform / boot state."""
 
@@ -200,6 +213,9 @@ class BootIntegrity(_Model):
     signature_algorithm: str | None = None  # e.g. "2048-bit RSA"
     hash_algorithm: str | None = None  # e.g. "SHA512"
     signer: str | None = None
+    # Every signed component, for the software signature rating. The fields above describe
+    # the system image (or the first component when there is no system image).
+    components: list[SignedComponent] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
 

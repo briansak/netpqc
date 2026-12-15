@@ -1,0 +1,141 @@
+# src/netpqc/rules/aruba.yaml
+# HPE Aruba Networking: AOS-CX switches and ArubaOS (AOS-8) controllers and campus APs.
+# Every claim under pqc_features cites the HPE Aruba Networking document that makes it and the
+# date it was read. Re-check before relying on a version: vendors add support in maintenance
+# releases. Written from documentation; not yet checked on hardware.
+#
+# The tls and ipsec group lists are the grading policy used for every vendor (what counts as
+# ready), not statements of what the device supports. What the vendor documents is under
+# pqc_features, each with its source. AOS-CX TLS: the minimum version is configurable as 1.2
+# (default) or 1.3, and TLS 1.3 has five RFC 8446 suites
+# (https://arubanetworking.hpe.com/techdocs/AOS-CX/10.17.1000/HTML/Security_5420_6200_6300_6400/GUID-8C3E3DFA-FAB5-493E-B9A9-D93776B3AEA0.html).
+schema_version: 1
+
+platforms:
+  - name: "HPE Aruba AOS-CX"
+    os_family: "aoscx"
+    match:
+      os_regex: "(?i)aos-?cx"          # PlatformInfo.os_name, e.g. "AOS-CX"
+
+    transport:
+      ssh:
+        # The 10.18 default key-exchange order is mlkem768x25519-sha256, the two sntrup761
+        # names, then classical. The documented valid names also include the diffie-hellman
+        # sha1 ones; those are not ready or upgradable here, so they rate as vulnerable.
+        kex_ready:
+          - "mlkem768x25519-sha256"
+          - "sntrup761x25519-sha512"
+          - "sntrup761x25519-sha512@openssh.com"
+        kex_upgradable:
+          - "curve25519-sha256"
+          - "curve25519-sha256@libssh.org"
+          - "ecdh-sha2-nistp256"
+          - "ecdh-sha2-nistp384"
+          - "ecdh-sha2-nistp521"
+          - "diffie-hellman-group-exchange-sha256"
+          - "diffie-hellman-group14-sha256"
+          - "diffie-hellman-group16-sha512"
+          - "diffie-hellman-group18-sha512"
+        min_version_for_pqc: "10.18"
+        min_key_bits: 2048
+      tls:
+        min_version: "1.3"
+        cipher_ready:
+          - "TLS_AES_256_GCM_SHA384"
+          - "TLS_CHACHA20_POLY1305_SHA256"
+      ipsec:
+        # Grading policy. No AOS-CX IPsec key-exchange document was read.
+        ike_version_min: 2
+        groups_ready: []
+        groups_upgradable:
+          - "group19"
+          - "group20"
+
+    platform:
+      # Firmware is signed by HPE with RSA-3072 and SHA-256 and checked at download and at every
+      # boot; no post-quantum signature is documented (Hardening Guide, Firmware Validation).
+      min_version_for_pqc: null
+      hardware_refresh_models: []
+
+    pqc_features:
+      - protocol: ssh
+        feature: "Hybrid ML-KEM SSH key exchange (mlkem768x25519-sha256), first in the default key exchange list"
+        since: "10.18"
+        applies_to: "AOS-CX 10.18.0001 release notes (10000 and 6200 series); the 10.18 key-exchange command pages for the 4100i/6000/6100 and 9300S/10000 series show the same default list"
+        enable: "ssh key-exchange-algorithms (the default list already includes it from 10.18)"
+        source: "https://arubanetworking.hpe.com/techdocs/AOS-CX/Consolidated_RNs/10000%20Release%20Notes/aos-cx-10-18-xx/enhancements-2.html"
+        checked_on: 2026-12-14
+      - protocol: tls
+        feature: "Post-quantum key exchange for TLS"
+        since: null
+        applies_to: "Not found: the 10.17 TLS pages read give a TLS 1.2 or 1.3 minimum and the five RFC 8446 TLS 1.3 suites, and name no post-quantum group"
+        source: "https://arubanetworking.hpe.com/techdocs/AOS-CX/10.17.1000/HTML/Security_5420_6200_6300_6400/GUID-8C3E3DFA-FAB5-493E-B9A9-D93776B3AEA0.html"
+        checked_on: 2026-12-14
+      - protocol: ipsec
+        feature: "Post-quantum key exchange for IPsec"
+        since: null
+        applies_to: "Not found: the 10.18 release notes list PQC for SSH only. No AOS-CX IPsec key-exchange document was read"
+        source: "https://arubanetworking.hpe.com/techdocs/AOS-CX/Consolidated_RNs/10000%20Release%20Notes/aos-cx-10-18-xx/enhancements-2.html"
+        checked_on: 2026-12-14
+
+  - name: "HPE Aruba ArubaOS (AOS-8)"
+    os_family: "arubaos"
+    match:
+      os_regex: "(?i)^arubaos$"        # PlatformInfo.os_name, as read from the SNMP sysDescr
+
+    transport:
+      ssh:
+        # No ArubaOS 8 SSH key-exchange document was read, so there is no ready or upgradable list.
+        kex_ready: []
+        kex_upgradable: []
+        min_version_for_pqc: null
+        min_key_bits: 2048
+      tls:
+        min_version: "1.3"
+        cipher_ready:
+          - "TLS_AES_256_GCM_SHA384"
+          - "TLS_CHACHA20_POLY1305_SHA256"
+      ipsec:
+        # Grading policy. No ArubaOS 8 IKEv2 group document was read.
+        ike_version_min: 2
+        groups_ready: []
+        groups_upgradable:
+          - "group19"
+          - "group20"
+
+    platform:
+      min_version_for_pqc: null
+      hardware_refresh_models: []
+
+    pqc_features:
+      - protocol: ipsec
+        feature: "Post-quantum preshared keys (PPK) for IKEv2, site-to-site VPNs only"
+        since: "8.10"
+        enable: "crypto-local isakmp ppk-add ppk-id <id> ppk-value <value> peer-ip <ip>"
+        applies_to: "Site-to-site VPNs only; a preshared-key mechanism, not a post-quantum key exchange"
+        source: "https://arubanetworking.hpe.com/techdocs/ArubaOS/oxygen/AOS-8%20Consolidated%20User%20Guide/see-also/configuring-a-vpn-with-postquantum-preshared-keys.html"
+        checked_on: 2026-12-14
+      - protocol: ipsec
+        feature: "Mandatory PPK on the responder (crypto-local isakmp ppk-mandatory)"
+        since: "8.13"
+        enable: "crypto-local isakmp ppk-mandatory on the responder"
+        source: "https://arubanetworking.hpe.com/techdocs/ArubaOS/oxygen/AOS-8%20Consolidated%20Release%20Notes%20Portal/aos-8-13-x-x/ipsec-tunnels-with-mandatory-post-quantum-preshared-key-ppk.html"
+        checked_on: 2026-12-14
+      - protocol: tls
+        feature: "Post-quantum key exchange for TLS"
+        since: null
+        applies_to: "Not found: the AOS-8 What's New page lists none through 8.13"
+        source: "https://arubanetworking.hpe.com/techdocs/ArubaOS/AOS_8x_WebHelp/Content/arubaos-solutions/AOS8-Whats-New.htm"
+        checked_on: 2026-12-14
+      - protocol: ssh
+        feature: "Post-quantum SSH key exchange"
+        since: null
+        applies_to: "Not found: the AOS-8 What's New page lists none through 8.13"
+        source: "https://arubanetworking.hpe.com/techdocs/ArubaOS/AOS_8x_WebHelp/Content/arubaos-solutions/AOS8-Whats-New.htm"
+        checked_on: 2026-12-14
+
+defaults:
+  unknown_on_missing_data: true
+  score_weights:
+    transport: 0.6
+    platform: 0.4

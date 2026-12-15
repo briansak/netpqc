@@ -88,9 +88,36 @@ def _paloalto(text: str) -> DeviceIdentity | None:
 
 
 def _fortinet(text: str) -> DeviceIdentity | None:
-    if not re.match(r"\s*Forti", text, re.I):
+    """FortiGate (FortiOS) or FortiWeb. Other Fortinet products run other software.
+
+    FortiSwitch, FortiAP, FortiManager and the rest have their own releases and documents, so
+    they are not given the FortiOS rules; they get no identity and the report says so.
+    """
+    if re.match(r"\s*FortiWeb", text, re.I):
+        return DeviceIdentity(vendor="fortinet", os_name="FortiWeb", model=text.split()[0])
+    if re.match(r"\s*Forti(?:Gate|Wi-?Fi|OS)", text, re.I):
+        return DeviceIdentity(vendor="fortinet", os_name="FortiOS", model=text.split()[0])
+    return None
+
+
+def _aruba(text: str) -> DeviceIdentity | None:
+    """ArubaOS controllers and APs, or AOS-CX switches.
+
+    A controller says ``ArubaOS (MODEL: Aruba7005), Version 8.5.0.0-2.1.0.3 (77821)``. An
+    AOS-CX switch may give only its release (``PL.10.11.1010``), so that form is accepted when
+    it has the AOS-CX release shape (two letters, then ``10.NN.NNNN``).
+    """
+    if re.search(r"\bArubaOS(?!-CX)\b", text):
+        return DeviceIdentity(
+            vendor="aruba",
+            os_name="ArubaOS",
+            os_version=_first(r"\bVersion\s+(\d+(?:\.\d+)+)", text),
+            model=_first(r"\(MODEL:\s*([\w-]+)", text),
+        )
+    release = _first(r"\b([A-Z]{2}\.10\.\d{2}\.\d{4}\w*)", text)
+    if release is None and "arubaos-cx" not in text.lower():
         return None
-    return DeviceIdentity(vendor="fortinet", os_name="FortiOS", model=text.split()[0])
+    return DeviceIdentity(vendor="aruba", os_name="AOS-CX", os_version=release)
 
 
 _SYS_DESCR_PARSERS = {
@@ -99,12 +126,15 @@ _SYS_DESCR_PARSERS = {
     "cisco": _cisco,
     "paloalto": _paloalto,
     "fortinet": _fortinet,
+    "aruba": _aruba,
 }
 
-# For vendors whose sysDescr has no release: (OID, how to read the release from its value).
+# For vendors whose sysDescr has no release: (OID, how to read the release from its value, the
+# operating system the object belongs to). fgSysVersion is in the FortiGate MIB, so it is not
+# asked of a FortiWeb.
 _VERSION_OIDS = {
-    "paloalto": (PAN_SW_VERSION_OID, r"(\d+\.\d+(?:\.\d+)?(?:-h\d+)?)"),
-    "fortinet": (FORTI_SYS_VERSION_OID, r"v?(\d+\.\d+\.\d+)"),
+    "paloalto": (PAN_SW_VERSION_OID, r"(\d+\.\d+(?:\.\d+)?(?:-h\d+)?)", "PAN-OS"),
+    "fortinet": (FORTI_SYS_VERSION_OID, r"v?(\d+\.\d+\.\d+)", "FortiOS"),
 }
 
 
@@ -120,7 +150,9 @@ def snmp_identity(snmp: SnmpClient, address: str, vendor: str) -> DeviceIdentity
         identity = identity_from_sys_descr(vendor, snmp.get(address, SYS_DESCR_OID) or "")
         if identity is None or identity.os_version is not None or vendor not in _VERSION_OIDS:
             return identity
-        oid, pattern = _VERSION_OIDS[vendor]
+        oid, pattern, os_name = _VERSION_OIDS[vendor]
+        if identity.os_name != os_name:
+            return identity
         version = _first(pattern, snmp.get(address, oid) or "")
     except Exception:  # SNMP is optional; the host just stays without an identity
         return None

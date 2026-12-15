@@ -37,6 +37,8 @@ from test_discovery_methods import FakeSshProbe, FakeTlsProbe, _orchestrator, _t
         ("iso.3.6.1.4.1.30065.1.3011.7050.3", "arista"),
         ("SNMPv2-SMI::enterprises.25461.2.3.34", "paloalto"),
         ("enterprises.12356.101.1.84", "fortinet"),
+        ("1.3.6.1.4.1.14823.1.1.51", "aruba"),  # ArubaOS controller (A7280)
+        ("1.3.6.1.4.1.47196.4.1.1.1.1", "aruba"),  # AOS-CX (HPE's number)
         ("1.3.6.1.4.1.8072.3.2.10", None),  # Net-SNMP runs on far more than Linux
         ("1.3.6.1.4.1.99999.1", None),
         ("1.3.6.1.4.1.9999.1", None),  # not "9" with a prefix match
@@ -52,6 +54,7 @@ def test_sys_object_id_names_the_maker(object_id: str | None, vendor: str | None
 def test_sys_descr_names_the_new_makers() -> None:
     assert vendor_from_sys_descr("Palo Alto Networks PA-440 series firewall") == "paloalto"
     assert vendor_from_sys_descr("FortiGate-60F v7.4.3,build2573,240301 (GA.M)") == "fortinet"
+    assert vendor_from_sys_descr("ArubaOS (MODEL: Aruba7005), Version 8.5.0.0") == "aruba"
     assert vendor_from_sys_descr("Linux edge1 6.1.0-18-amd64 #1 SMP Debian") == "linux"
     assert vendor_from_sys_descr("Some Linux appliance") is None  # only a leading "Linux"
 

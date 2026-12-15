@@ -643,6 +643,19 @@ class ReportAssessment(BaseModel):
     note: str | None = None
 
 
+class ReportSignedComponent(BaseModel):
+    """One signed part of the running software (a package, the system image, a boot loader)."""
+
+    name: str
+    image_type: str | None = None
+    signature_algorithm: str | None = None
+    variant: str | None = None
+    hash_algorithm: str | None = None
+    signer: str | None = None
+    tier: CnsaTier | None = None
+    note: str | None = None
+
+
 class ReportPillar(BaseModel):
     tier: CnsaTier
     source: str | None = None
@@ -811,6 +824,9 @@ class ReportHost(BaseModel):
     config_protocols: ReportPillar | None = None
     # Ciphers and MACs the host accepts (every suite, not only the negotiated one).
     symmetric: ReportPillar | None = None
+    # Signatures on the running software, rated per component; informational for the tiers.
+    software_signing: ReportPillar | None = None
+    signed_components: list[ReportSignedComponent] = Field(default_factory=list)
     # What backed the verdict: wire probes, vendor rules, device configuration.
     coverage: HostCoverage | None = None
     evaluated_at: datetime | None = None

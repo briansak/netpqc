@@ -1,4 +1,4 @@
-"""Rules for Juniper, Arista, Palo Alto, Fortinet and Linux, and how a wire host reaches them."""
+"""Rules for the other makers, and how a wire host reaches them."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from netpqc.rules.versions import parse_version, version_at_least
 from test_discovery_methods import FakeSshProbe, _orchestrator, _target
 
 REGISTRY = RulesLoader().load_all()
-NEW_VENDORS = ["juniper", "arista", "paloalto", "fortinet", "linux"]
+NEW_VENDORS = ["juniper", "arista", "paloalto", "fortinet", "aruba", "linux"]
 ALL_FEATURES = [
     (vendor, platform.os_family, feature)
     for vendor in NEW_VENDORS
@@ -71,6 +71,9 @@ def test_the_ssh_floor_is_the_first_documented_ssh_release(vendor: str) -> None:
         (PlatformInfo(vendor="arista", os_name="Arista EOS", os_version="4.28.3M"), "eos"),
         (PlatformInfo(vendor="paloalto", os_name="PAN-OS", os_version="10.1.6-h6"), "panos"),
         (PlatformInfo(vendor="fortinet", os_name="FortiOS", os_version="7.4.3"), "fortios"),
+        (PlatformInfo(vendor="fortinet", os_name="FortiWeb", os_version="8.0.3"), "fortiweb"),
+        (PlatformInfo(vendor="aruba", os_name="AOS-CX", os_version="PL.10.11.1010"), "aoscx"),
+        (PlatformInfo(vendor="aruba", os_name="ArubaOS", os_version="8.5.0.0"), "arubaos"),
         (PlatformInfo(vendor="linux", os_name="OpenSSH", os_version="9.2p1"), "openssh"),
         (PlatformInfo(vendor="cisco", os_name="IOS-XE", os_version="17.9.4a"), "iosxe"),
     ],
@@ -115,6 +118,25 @@ IOSXE = (
             DeviceIdentity("paloalto", "PAN-OS", None, "PA-3220"),
         ),
         ("fortinet", "FortiGate-60F", DeviceIdentity("fortinet", "FortiOS", None, "FortiGate-60F")),
+        ("fortinet", "FortiWiFi-60F", DeviceIdentity("fortinet", "FortiOS", None, "FortiWiFi-60F")),
+        (
+            "fortinet",
+            "FortiWeb-1000E",
+            DeviceIdentity("fortinet", "FortiWeb", None, "FortiWeb-1000E"),
+        ),
+        (
+            "aruba",
+            "ArubaOS (MODEL: Aruba7005), Version 8.5.0.0-2.1.0.3 (77821)",
+            DeviceIdentity("aruba", "ArubaOS", "8.5.0.0", "Aruba7005"),
+        ),
+        (
+            "aruba",
+            "ArubaOS (MODEL: 304), Version 8.9.0.2-8.9.0.2",
+            DeviceIdentity("aruba", "ArubaOS", "8.9.0.2", "304"),
+        ),
+        # An AOS-CX switch may publish only its release.
+        ("aruba", "PL.10.11.1010", DeviceIdentity("aruba", "AOS-CX", "PL.10.11.1010")),
+        ("aruba", "ArubaOS-CX 6300M", DeviceIdentity("aruba", "AOS-CX", None)),
     ],
 )
 def test_sys_descr_gives_the_os_and_release(
@@ -127,6 +149,11 @@ def test_a_description_for_another_maker_gives_nothing() -> None:
     assert identity_from_sys_descr("juniper", EOS) is None
     assert identity_from_sys_descr("hpe", JUNOS) is None
     assert identity_from_sys_descr("fortinet", "") is None
+    # Other Fortinet products run other software and must not get the FortiOS rules.
+    for other in ("FortiSwitch-124F", "FortiManager-VM64", "FortiAP-231F", "FortiAnalyzer-300G"):
+        assert identity_from_sys_descr("fortinet", other) is None, other
+    assert identity_from_sys_descr("aruba", EOS) is None
+    assert identity_from_sys_descr("aruba", "Version 8.5.0.0") is None  # not the AOS-CX shape
 
 
 class _Snmp:
@@ -156,6 +183,15 @@ def test_palo_alto_and_fortinet_releases_come_from_the_vendor_object() -> None:
         "fortinet",
     )
     assert forti is not None and forti.os_version == "7.4.3"
+
+
+def test_a_fortiweb_is_not_given_the_fortigate_version_object() -> None:
+    web = snmp_identity(
+        _Snmp({SYS_DESCR_OID: "FortiWeb-VM", FORTI_SYS_VERSION_OID: "v7.4.3,build2573,240425"}),
+        "x",
+        "fortinet",
+    )
+    assert web is not None and web.os_name == "FortiWeb" and web.os_version is None
 
 
 def test_snmp_failure_leaves_the_host_without_an_identity() -> None:

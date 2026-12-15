@@ -479,6 +479,15 @@ remediation:
       Configurations that rest on a public-key exchange a quantum computer can break, with
       no post-quantum option yet: {algorithms}. Where it is practical, prefer 256-bit
       pre-shared keys (MACsec with a static CAK, SNMPv3) and ask the vendor for its plan.
+  software_signing:
+    exposed: >-
+      Install a release whose software is signed with ML-DSA-87 or LMS (SP 800-208), for
+      example a dual-signed IOS-XE release where the platform supports it, or ask the vendor
+      for the date. Signatures that rest on {algorithms} are classical or fail the CNSA 2.0
+      hash rule.
+    legacy: >-
+      Software signed with {algorithms} meets CNSA 1.0 only. Ask the vendor for a release
+      with a post-quantum (ML-DSA-87 or LMS) signature next to the classical one.
   symmetric:
     exposed: >-
       Disable {algorithms}; use AES-256-GCM with SHA-384/HMAC-SHA2-512 for CNSA 2.0.

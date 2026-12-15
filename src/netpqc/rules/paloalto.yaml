@@ -38,6 +38,11 @@ platforms:
 
     platform:
       min_version_for_pqc: null
+      # Palo Alto's own page ("Support for Post-Quantum Features", updated 2026-09-28) says
+      # existing hardware (4th generation PA-x4xx, other listed models, VM-Series) can run all of
+      # its post-quantum features, so no model is listed as unable to reach them. That is the
+      # vendor describing itself; its model list is not precise (see
+      # docs/boot-verification-baseline.md), so this is left empty, not claimed.
       hardware_refresh_models: []
 
     pqc_features:
@@ -50,8 +55,8 @@ platforms:
       - protocol: ipsec
         feature: "Post-quantum pre-shared keys in IKEv2 (RFC 8784)"
         since: "11.1"
-        source: "https://docs.paloaltonetworks.com/ngfw/new-features/by-version/panos/11-2"
-        checked_on: 2026-12-09
+        source: "https://docs.paloaltonetworks.com/network-security/quantum-security/administration/quantum-security-concepts/support-for-quantum-features"
+        checked_on: 2026-12-14
       - protocol: tls
         feature: "ML-KEM and hybrid key exchange for TLS 1.3 administrative sessions (SSL/TLS service profiles)"
         since: "12.1.2"

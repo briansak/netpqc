@@ -35,6 +35,7 @@ from netpqc.collectors.base import (
     Neighbor,
     PlatformInfo,
     ProtocolCollection,
+    SignedComponent,
     SSHConfig,
 )
 from netpqc.collectors.cisco_protocols import (
@@ -317,30 +318,76 @@ def parse_hardware_authentication(output: str) -> bool | None:
 # (continued) Software authenticity
 
 
+_BLOCK_HEADER = re.compile(r"^(?P<title>[^\n]+)\n-{3,}[ \t]*$", re.MULTILINE)
+
+
+def _software_blocks(output: str) -> list[tuple[str, str]]:
+    """(name, text) for each signed part. A part starts with a title line followed by a
+    dashed underline ("PACKAGE cisco9k-rpbase....pkg", "ROMMON", "SYSTEM IMAGE"); output with
+    no such titles is one unnamed part."""
+    headers = list(_BLOCK_HEADER.finditer(output))
+    if not headers:
+        return [("image", output)]
+    blocks = []
+    for index, header in enumerate(headers):
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(output)
+        title = re.sub(r"^PACKAGE\s+", "", header.group("title").strip())
+        blocks.append((title, output[header.end() : end]))
+    return blocks
+
+
+def _block_field(text: str, label: str) -> str | None:
+    m = re.search(rf"^\s*{re.escape(label)}\s*:\s*(\S.*)$", text, re.MULTILINE)
+    return m.group(1).strip() if m else None
+
+
 def parse_software_authenticity(output: str) -> BootIntegrity:
-    """Parse ``show software authenticity running`` output."""
+    """Parse ``show software authenticity running`` into every signed part.
 
-    def field(label: str) -> str | None:
-        m = re.search(rf"^\s*{re.escape(label)}\s*:\s*(\S.*)$", output, re.MULTILINE)
-        return m.group(1).strip() if m else None
+    Each part keeps its own signature. On IOS-XE 26.2.1 and later, dual-signed packages show
+    ``Signature Algorithm : MLDSA`` with ``MLDSA Variant : 87``, which is normalized to
+    ``MLDSA87``; ROMMON shows LMS with its mode; the Microloader is checked by a hardware
+    anchor with HMAC, which is not a public-key signature.
+    """
+    if _PROCESS_UNAVAILABLE.search(output) and "Signature Algorithm" not in output:
+        # Seen on a virtual Catalyst 9000 (IOS-XE 17.15.1): the command exists but the
+        # process behind it does not run.
+        return BootIntegrity(
+            notes=["The device reported 'show software authenticity running' unavailable."]
+        )
 
-    signature = field("Signature Algorithm")
-    if signature is None:
-        if _PROCESS_UNAVAILABLE.search(output):
-            # Seen on a virtual Catalyst 9000 (IOS-XE 17.15.1): the command exists but the
-            # process behind it does not run.
-            return BootIntegrity(
-                notes=["The device reported 'show software authenticity running' unavailable."]
+    components: list[SignedComponent] = []
+    for name, text in _software_blocks(output):
+        algorithm = _block_field(text, "Signature Algorithm")
+        if algorithm is None:
+            continue
+        variant = _block_field(text, "MLDSA Variant") or _block_field(text, "LMS Mode")
+        if algorithm.upper() == "MLDSA" and variant:
+            algorithm = f"MLDSA{variant}"
+        components.append(
+            SignedComponent(
+                name=name,
+                image_type=_block_field(text, "Image type"),
+                signature_algorithm=algorithm,
+                variant=variant,
+                hash_algorithm=_block_field(text, "Hash Algorithm"),
+                signer=_block_field(text, "Common Name"),
+                verifier=_block_field(text, "Verifier Name"),
             )
+        )
+    if not components:
         return BootIntegrity(
             notes=["Image signature details were not found in 'show software authenticity'."]
         )
 
+    # The system image is the part that describes the running software; fall back to the first.
+    system = next((c for c in components if c.name == "SYSTEM IMAGE"), components[0])
     return BootIntegrity(
         image_signed=True,
-        signature_algorithm=signature,
-        hash_algorithm=field("Hash Algorithm"),
-        signer=field("Common Name"),
+        signature_algorithm=system.signature_algorithm,
+        hash_algorithm=system.hash_algorithm,
+        signer=system.signer,
+        components=components,
     )
 
 

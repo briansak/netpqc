@@ -48,11 +48,13 @@ changed by this module.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from netpqc.collectors.base import SignedComponent
 from netpqc.core.observations import (
     CHAIN_STATUS_LABELS,
     SOURCE_CT_LOG,
@@ -93,6 +95,8 @@ from netpqc.evaluators.vendor_path import vendor_path_notes
 from netpqc.rules import PlatformRules
 from netpqc.rules.versions import parse_tls_version
 from netpqc.standards import Catalog, Rating, default_catalog
+
+SOFTWARE_SIGNATURE_CODE = "SOFTWARE_SIGNATURE_NOT_APPROVED"
 
 PQC_STATUS_BY_TIER: dict[CnsaTier, PQCStatus] = {
     CnsaTier.COMPLIANT: PQCStatus.READY,
@@ -201,6 +205,9 @@ class RiskMatrix(BaseModel):
     management: PillarResult | None = None
     # Protocols read from the device configuration (BGP, SNMP, MACsec, ...), by class.
     protocols: PillarResult | None = None
+    # Signatures on the running software, one per signed part (informational: does not change
+    # the tiers above; the exposed and legacy parts also become findings).
+    software_signing: PillarResult | None = None
     deprecations: list[Deprecation] = Field(default_factory=list)
     # Worst support across the pillars and ciphers: enforced, configurable (a compliant option
     # is accepted next to others: fix by configuration) or unsupported (needs an upgrade).
@@ -1015,6 +1022,142 @@ def _config_protocols(
     )
 
 
+# -- signatures on the running software -----------------------------------------------
+
+_NOT_RATED_NOTE = "not a public-key signature; not rated"
+
+
+def _rate_signature(
+    component: SignedComponent, standard: EvalStandard, catalog: Catalog
+) -> Assessment:
+    """Rate one signed part by its signature. ML-DSA, LMS and XMSS are rated by the catalog's
+    public key entries; RSA by its size and its hash (both must pass); a hardware-anchor HMAC
+    is not a public-key signature and stays unrated."""
+    algorithm = component.signature_algorithm or "unknown"
+    key = re.sub(r"[-_ ]", "", algorithm.lower())
+    details = []
+    if key == "hmac":
+        return Assessment(name=component.name, tier=CnsaTier.UNKNOWN, note=_NOT_RATED_NOTE)
+    if m := re.fullmatch(r"mldsa(\d+)", key):
+        rating = catalog.rate_public_key(f"ml-dsa-{m.group(1)}", None, standard, label=algorithm)
+    elif key in ("lms", "xmss"):
+        rating = catalog.rate_public_key(key, None, standard, label=algorithm)
+    elif m := re.fullmatch(r"(\d+)bitrsa", key):
+        key_rating = catalog.rate_public_key("rsa", int(m.group(1)), standard, label=algorithm)
+        hash_rating = (
+            catalog.rate_hash(component.hash_algorithm, standard)
+            if component.hash_algorithm
+            else None
+        )
+        hash_tier = hash_rating.tier if hash_rating else CnsaTier.UNKNOWN
+        rating = key_rating
+        if hash_rating is not None and hash_tier != key_rating.tier:
+            # the hash is the weaker link: say so, the key alone would rate better
+            rating = key_rating.model_copy(
+                update={"tier": worse(key_rating.tier, hash_tier), "note": hash_rating.note}
+            )
+        details.append(f"{component.hash_algorithm or 'no hash'} hash")
+    else:
+        return Assessment(
+            name=component.name,
+            tier=CnsaTier.UNKNOWN,
+            note=f"Signature algorithm not in the catalog ({algorithm}).",
+        )
+    if rating.tier is CnsaTier.UNKNOWN and rating.note is None:
+        rating = rating.model_copy(update={"note": "Signature not rated"})
+    if component.signer:
+        details.append(f"signed by {component.signer}")
+    if component.image_type and component.image_type.lower() not in ("production", "release"):
+        details.append(f"{component.image_type.lower()} image type")
+    text = ", ".join(details)
+    return Assessment(
+        name=component.name,
+        tier=rating.tier,
+        kind=rating.kind,
+        note=(
+            f"{algorithm}"
+            + (f"; {text}" if text else "")
+            + (f". {rating.note}" if rating.note else "")
+        ),
+    )
+
+
+def _software_signing(
+    snapshot: HostSnapshot, standard: EvalStandard, catalog: Catalog
+) -> PillarResult | None:
+    """Rate every signed part of the running software; None when none was read.
+
+    Informational for the tiers: the rating of the software does not lower the CNSA approval
+    of the endpoint (those are the key exchange, certificate and configuration pillars).
+    Each exposed or legacy part becomes a finding instead.
+    """
+    boot = snapshot.boot
+    if boot is None or not boot.components:
+        return None
+    assessments = [_rate_signature(c, standard, catalog) for c in boot.components]
+    known = [a.tier for a in assessments if a.tier is not CnsaTier.UNKNOWN]
+    tier = worse(*known) if known else CnsaTier.UNKNOWN
+    offenders = [a.name for a in assessments if a.tier is tier]
+    return PillarResult(
+        pillar=MatrixPillar.CNSA_APPROVAL,
+        tier=tier,
+        source=snapshot.sources.get("boot"),
+        assessments=assessments,
+        remediation=catalog.remediation_for("software_signing", tier, offenders)
+        if tier in (CnsaTier.EXPOSED, CnsaTier.LEGACY)
+        else None,
+        notes=["Informational: the software rating does not change the endpoint's tiers."],
+    )
+
+
+def _signature_findings(
+    components: list[SignedComponent],
+    signing: PillarResult,
+    standard: EvalStandard,
+    catalog: Catalog,
+) -> list[FindingDraft]:
+    """One finding per signed part rated exposed or legacy."""
+    label = STANDARD_LABELS[standard]
+    by_name = {c.name: c for c in components}
+    findings = []
+    for assessment in signing.assessments:
+        if assessment.tier not in (CnsaTier.EXPOSED, CnsaTier.LEGACY):
+            continue
+        component = by_name[assessment.name]
+        algorithm = component.signature_algorithm or "an unknown signature"
+        findings.append(
+            FindingDraft(
+                category=FindingCategory.PLATFORM,
+                protocol="image_signing",
+                pqc_status=(
+                    PQCStatus.VULNERABLE
+                    if assessment.tier is CnsaTier.EXPOSED
+                    else PQCStatus.UPGRADABLE
+                ),
+                title=(
+                    f"Software signed with {algorithm} is not approved ({label}): {assessment.name}"
+                ),
+                description=assessment.note or "",
+                algorithm=algorithm,
+                recommendation=catalog.remediation_for(
+                    "software_signing", assessment.tier, [assessment.name]
+                ),
+                evidence={
+                    "standard": standard.value,
+                    "component": assessment.name,
+                    "signature": algorithm,
+                    "variant": component.variant,
+                    "hash": component.hash_algorithm,
+                    "signer": component.signer,
+                    "tier": assessment.tier.value,
+                },
+                source=signing.source,
+                finding_code=SOFTWARE_SIGNATURE_CODE,
+            )
+        )
+    return findings
+
+
 # -- deprecated protocol versions (NSA CSA PP-26-4956) -------------------------------
 
 _TLS_13 = (1, 3)
@@ -1440,6 +1583,7 @@ def evaluate_matrix(
     symmetric = _symmetric(snapshot, standard, catalog)
     management = _management(snapshot, standard, catalog)
     protocols = _config_protocols(snapshot, standard, catalog)
+    software_signing = _software_signing(snapshot, standard, catalog)
     deprecated = deprecations(snapshot, standard, catalog)
     preferences = preference_checks(snapshot, standard, catalog)
     for preference in preferences:  # shown with the pillar; never changes a tier
@@ -1504,6 +1648,7 @@ def evaluate_matrix(
         symmetric=symmetric,
         management=management,
         protocols=protocols,
+        software_signing=software_signing,
         ssh_kex_algorithms=[a.name for a in pillars[MatrixPillar.SSH_KEX].assessments],
         tls_probed_groups=sorted({g for p in probes for g in p.groups}),
         host_key_details=[a.name for a in pillars[MatrixPillar.HOST_KEY].assessments],
@@ -1540,6 +1685,10 @@ def evaluate_matrix(
     chrome_finding = chrome_p256_finding(chrome_hits, standard, catalog)
     if chrome_finding is not None:
         findings.append(chrome_finding)
+    if software_signing is not None and snapshot.boot is not None:
+        findings += _signature_findings(
+            snapshot.boot.components, software_signing, standard, catalog
+        )
     return MatrixEvaluation(matrix=matrix, findings=findings)
 
 

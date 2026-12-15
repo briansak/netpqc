@@ -156,7 +156,7 @@ host, the JSON has `config_protocols` and `protocol_details`, and the CSV has
 | --- | --- | --- |
 | Hardware trust anchor | `show platform hardware authentication status` | every switch `Passed`: present; any `Not Available`: missing; anything else: unknown |
 | Secure Boot | `show platform integrity` with the trust anchor above | no command states it, so it is derived: **present** when the hardware passed authentication and the platform reports boot measurements; **missing** when it shows no measurements (`failed to get ...`) and no hardware authentication; anything in between stays unknown |
-| Image signature | `show software authenticity running` | signature details are read; whether the signature is valid is not verified, so it stays unknown. A device that reports the command unavailable is noted as such |
+| Software signatures | `show software authenticity running` | every signed part is read and rated (see below); whether a signature is valid is not verified. A device that reports the command unavailable is noted as such |
 
 `Not Available` and the `failed to get ...` lines were captured from a virtual Catalyst 9000
 (C9KV, IOS-XE 17.15.01), which has no trust anchor, so such a device is rated as lacking
@@ -164,6 +164,27 @@ Secure Boot and a trust anchor. `Passed` and real boot hashes were captured from
 Catalyst 9200CX (IOS-XE 26.02.01), which is rated as having a trust anchor and Secure Boot. Other platforms may word these differently; anything the parser does not
 recognize is left unknown rather than guessed. A command the device rejects is noted and
 skipped.
+
+#### Software signatures
+
+`show software authenticity running` lists one block per signed part: each package, the
+`SYSTEM IMAGE`, `ROMMON` and the `Microloader`. Every block with a signature is kept, with its
+image type, signer, hash and verifier. Each one is rated against CNSA 2.0 by the signature
+it carries:
+
+| Signature | Rating |
+| --- | --- |
+| ML-DSA-87 (`MLDSA` with variant 87, shown as `MLDSA87`) | compliant |
+| LMS (ROMMON on IOS-XE 26.2.1 and later) | compliant (SP 800-208, approved for firmware and software signing) |
+| RSA by size, with the hash | never compliant under CNSA 2.0: a 2048-bit key is exposed, 3072 bits and above are legacy (CNSA 1.0 only). A weaker hash than SHA-384 lowers the rating, and the note says so |
+| HMAC (the hardware-anchored `Microloader`) | not rated: it is not a public-key signature |
+| anything else | not rated; the note names the algorithm |
+
+The software rating is shown in its own panel with a per-component table. It is informational:
+it does not change the host's CNSA tiers, which still come from the key exchange, certificate and
+configuration pillars. A part rated exposed becomes a `SOFTWARE_SIGNATURE_NOT_APPROVED` platform
+finding (`VULNERABLE`); a legacy part becomes an `UPGRADABLE` finding. The remediation asks the
+vendor for a release signed with ML-DSA-87 or LMS.
 
 #### What the Cisco collector reads for protocols
 

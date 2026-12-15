@@ -18,6 +18,7 @@ from csa_fleet import FLEET, IOS_XE, LEGACY_SWITCH, FleetSource, legacy_host
 from netpqc.api.report import host_telemetry
 from netpqc.api.schemas import ScanReport
 from netpqc.cli import main
+from netpqc.collectors.cisco import parse_software_authenticity
 from netpqc.core.observations import IkeProbeResult, IkeProposal
 from netpqc.db import session as db_session
 from netpqc.db.models import CnsaTier, MatrixPillar
@@ -26,6 +27,7 @@ from netpqc.reports import render_report_fragment, render_report_html
 from netpqc.reports.html import PILLAR_COLUMNS, csp_hash, static_asset, tier_presentation
 from netpqc.ui.icons import ICONS, icon, icon_sprite
 from netpqc.ui.templating import static_data_uri
+from test_software_signatures import CATALYST_9200CX
 
 TARGETS = ["10.0.0.1", "10.0.0.2", "10.0.0.3"]
 HOSTILE_NAME = '<script>alert("x")</script>=HYPERLINK("http://evil")'
@@ -501,3 +503,31 @@ def test_hosts_that_returned_nothing_are_collapsed_after_the_others(client: Test
     assert "10.0.0.8" in [a for k, a in order if k == "host"]
     assert "2 hosts returned no data (1 refused every connection" in html
     assert html.count('class="silent-toggle"') == 1
+
+
+class SignedSource(FleetSource):
+    """The hybrid host, with the software signatures of a physical Catalyst 9200CX."""
+
+    def collect(self, address: str, vendor: str | None) -> HostSnapshot:
+        boot = parse_software_authenticity(CATALYST_9200CX)
+        return FLEET[address]().model_copy(update={"boot": boot})
+
+
+def test_software_signatures_panel(client: TestClient) -> None:
+    client.app.state.snapshot_source = SignedSource()  # type: ignore[attr-defined]
+    created = client.post("/scan", json={"targets": ["10.0.0.1"], "eval_standard": "CNSA_2_0"})
+    assert created.status_code == 202, created.text
+    scan_id = int(created.json()["scan_id"])
+    report = ScanReport.model_validate(client.get(f"/scans/{scan_id}/report").json())
+    [host] = report.hosts
+    assert [c.name for c in host.signed_components] == ["cat9k_lite-rpbase.26.02.01.SPA.pkg"]
+    assert host.signed_components[0].signature_algorithm == "2048-bit RSA"
+    assert host.software_signing is not None
+    assert host.software_signing.tier is CnsaTier.EXPOSED
+
+    html = client.get(f"/scans/{scan_id}/report", params={"format": "html"}).text
+    panel = _section(html, "Software signatures", "</section>")
+    assert "software-signatures" in html
+    assert "cat9k_lite-rpbase.26.02.01.SPA.pkg" in panel and "2048-bit RSA" in panel
+    assert "SHA512" in panel and "CiscoSystems" in panel
+    assert "does not change the host" in panel

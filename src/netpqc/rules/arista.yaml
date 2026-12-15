@@ -37,13 +37,17 @@ platforms:
 
     platform:
       min_version_for_pqc: null
+      # EOS is one software image across Arista's hardware, so the software features below are
+      # treated as applying to every model and no model is listed. That reasoning is not extended to
+      # hardware-dependent features (Aboot secure boot, MACsec), which none of these entries claim.
       hardware_refresh_models: []
 
     pqc_features:
       - protocol: tls
         feature: "TLS 1.3 key establishment groups with ML-KEM (MLKEM512/768/1024, SecP256r1MLKEM768, X25519MLKEM768, SecP384r1MLKEM1024)"
         since: "4.35.0F"
-        applies_to: "Initial support; configured as TLS 1.3 key establishment groups"
+        enable: "management security > ssl profile <name>: tls versions 1.3, then key-establishment-group X25519MLKEM768:ecdh_x25519:secp256r1"
+        applies_to: "A software feature of the EOS SSL profile, treated as all EOS models: the EOS 4.37.0F Control Plane Security page (https://www.arista.com/en/um-eos/eos-control-plane-security) states no platform limit. Not on by default: the default group list is classical only (ecdh_x25519, secp256r1, ecdh_x448, secp521r1, secp384r1, ffdhe*) and the default versions are TLS 1.0, 1.1 and 1.2. That page names the SSL profile, syslog over TLS and 802.1X captive portal as users of a profile; it does not say whether the eAPI HTTPS server uses it"
         source: "https://cdn.as212934.net/firmware/routers/arista/release-notes/4.35/RN-4.35.0F-v1.0.pdf"
         checked_on: 2026-12-09
       - protocol: ssh

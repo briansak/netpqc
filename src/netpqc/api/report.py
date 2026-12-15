@@ -27,6 +27,7 @@ from netpqc.api.schemas import (
     ReportFinding,
     ReportHost,
     ReportPillar,
+    ReportSignedComponent,
     ScanReport,
     ScanSummary,
     SshHostKeyTelemetry,
@@ -297,6 +298,36 @@ def _sources(scan_host: ScanHost) -> dict[str, str]:
     return {str(k): str(v) for k, v in sources.items()}
 
 
+def _signed_components(
+    scan_host: ScanHost, matrix: RiskMatrix | None
+) -> list[ReportSignedComponent]:
+    """One row per signed part read from the device, with its rating when the matrix has one."""
+    snapshot = _snapshot(scan_host)
+    if snapshot is None or snapshot.boot is None:
+        return []
+    rated = (
+        {a.name: a for a in matrix.software_signing.assessments}
+        if matrix and matrix.software_signing
+        else {}
+    )
+    rows = []
+    for component in snapshot.boot.components:
+        assessment = rated.get(component.name)
+        rows.append(
+            ReportSignedComponent(
+                name=component.name,
+                image_type=component.image_type,
+                signature_algorithm=component.signature_algorithm,
+                variant=component.variant,
+                hash_algorithm=component.hash_algorithm,
+                signer=component.signer,
+                tier=assessment.tier if assessment else None,
+                note=assessment.note if assessment else None,
+            )
+        )
+    return rows
+
+
 def vector_tiers(scan_host: ScanHost) -> dict[ThreatVector, CnsaTier]:
     """Worst tier per threat vector, recomputed so pre-0005 matrices are covered."""
     matrix = _matrix(scan_host)
@@ -403,6 +434,20 @@ def _report_host(scan_host: ScanHost) -> ReportHost:
             if matrix and matrix.symmetric
             else None
         ),
+        software_signing=(
+            ReportPillar(
+                tier=matrix.software_signing.tier,
+                source=matrix.software_signing.source,
+                assessments=[
+                    ReportAssessment(**a.model_dump()) for a in matrix.software_signing.assessments
+                ],
+                remediation=matrix.software_signing.remediation,
+                notes=matrix.software_signing.notes,
+            )
+            if matrix and matrix.software_signing
+            else None
+        ),
+        signed_components=_signed_components(scan_host, matrix),
         telemetry=host_telemetry(_snapshot(scan_host)),
         coverage=coverage_for(scan_host),
         evaluated_at=scan_host.evaluated_at,

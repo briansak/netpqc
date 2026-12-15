@@ -4,6 +4,38 @@ All notable changes to netpqc are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change behavior.
 
+## [Unreleased]
+
+## [0.1.2] - 2026-12-14
+
+### Added
+
+- Signatures on the running software, rated per component against CNSA 2.0: ML-DSA-87, LMS,
+  RSA by size and hash, and HMAC (not rated). The host report has a "Software signatures" panel
+  with one row per signed part. A part with an exposed or legacy signature adds a platform
+  finding (`SOFTWARE_SIGNATURE_NOT_APPROVED`). These do not change the host's CNSA tiers.
+- Rules for HPE Aruba: AOS-CX (SSH ML-KEM from 10.18) and ArubaOS 8 (post-quantum
+  pre-shared keys for site-to-site IKEv2), each documented feature with its source. AOS-CX
+  switches are now recognized from their SNMP enterprise number 47196 (before, only 14823,
+  which the controllers use), and ArubaOS and AOS-CX system descriptions give the OS and
+  release.
+- Rules for Fortinet FortiWeb (TLS 1.3 ML-KEM groups and ML-DSA signatures from 8.0.3), as a
+  platform of its own.
+- The FortiOS IPsec feature now lists its CLI, the FIPS 203 groups (ML-KEM-512, -768, -1024) and
+  the seven rounds of additional key exchange, from the FortiOS 8.0.3 IPsec guide.
+- Vendor-documented post-quantum features for Cisco IOS XE (SSH and IKEv2 from 26.1, SD-WAN
+  control-plane TLS from 26.2.1), all limited to Cisco 8000 Series Secure Routers.
+
+### Changed
+
+- A Fortinet host is graded with the FortiOS rules only when its system description says
+  FortiGate, FortiWiFi or FortiOS. Before, any description starting with "Forti" was taken for
+  FortiOS, so a FortiWeb, FortiSwitch or FortiManager was given the FortiGate rules. FortiWeb now has
+  its own rules; the others have none, and the report says so. The FortiGate version object is no
+  longer asked of other Fortinet products.
+- `show software authenticity running` is parsed block by block. Before, only the first signed
+  block was kept; the system image, ROMMON and Microloader signatures were lost.
+
 ## [0.1.1] - 2026-12-11
 
 Found by running against two Cisco Catalyst switches (a virtual and a physical one) and

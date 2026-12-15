@@ -37,9 +37,10 @@ probe shows the algorithms the server offers.
 | `arista` | sysObjectID, sysDescr, TLS certificate | yes | no |
 | `paloalto` | sysObjectID, sysDescr, TLS certificate | yes | no |
 | `fortinet` | sysObjectID, sysDescr, SSH banner, TLS certificate | yes | no |
+| `aruba` | sysObjectID (14823 and AOS-CX's 47196), sysDescr | yes | no |
 | `linux` | sysDescr, Debian or Ubuntu SSH banner | yes | yes |
 
-Other makers (HPE, Aruba, Dell, Extreme, F5, Check Point, Huawei, Nokia) are named from
+Other makers (HPE Comware, Dell, Extreme, F5, Check Point, Huawei, Nokia) are named from
 sysObjectID only, so reports say what they are, but nothing else is known about them.
 Without rules or a collector, a host is graded from the wire; NETCONF and RESTCONF can
 still read its configuration where the device offers standard YANG models.
@@ -57,7 +58,7 @@ confidence signal is replaced when a stronger one arrives:
 4. TLS certificate subject and issuer, when the maker's name appears (medium). An
    administrator-installed certificate carries no hint.
 
-### Rules for Juniper, Arista, Palo Alto, Fortinet and Linux
+### Rules for Juniper, Arista, Palo Alto, Fortinet, Aruba and Linux
 
 These rules files are for hosts graded without a login. Each platform entry holds
 firmware floors for SSH and a list of `pqc_features`: what the vendor documents (the
@@ -71,8 +72,11 @@ date, not that the vendor confirms the gap.
 | Junos OS | 26.2R1 | SSH sntrup761 (pre-standard) 26.2R1; IPsec post-quantum pre-shared keys 22.4R1 (some SRX); no ML-KEM, no TLS |
 | Junos OS Evolved | 25.4R1 | SSH sntrup761 (pre-standard) 25.4R1 (ACX, PTX, QFX) |
 | Arista EOS | none documented | TLS 1.3 ML-KEM groups 4.35.0F; none for SSH or IPsec |
-| PAN-OS | none documented | IPsec hybrid keys 11.2; TLS 12.1.2; none for SSH |
-| FortiOS | 8.0.0 | SSH ML-KEM 8.0.0; IPsec 7.6.1; HTTPS management 7.6.5 |
+| PAN-OS | none documented | IPsec hybrid keys 11.2 (pre-shared keys 11.1); TLS 12.1.2; none for SSH |
+| FortiOS | 8.0.0 | SSH ML-KEM 8.0.0; IPsec ML-KEM (RFC 9370) 7.6.1, FIPS 203 groups ML-KEM-512/768/1024; HTTPS management 7.6.5 |
+| FortiWeb | none documented | TLS 1.3 ML-KEM groups and ML-DSA signatures 8.0.3 (WAF listener and backend connection); SSH and IPsec not read |
+| Aruba AOS-CX | 10.18 | SSH ML-KEM 10.18 (default); none found for TLS or IPsec |
+| Aruba ArubaOS (AOS-8) | none documented | IPsec post-quantum pre-shared keys 8.10 (mandatory mode 8.13), site-to-site only; none found for SSH or TLS |
 | Linux (OpenSSH) | 9.0 | sntrup761 9.0 (default); mlkem768x25519 9.9 (default since 10.0) |
 
 Where a host's key exchange is still classical, the matching pillar gets a "Vendor path"

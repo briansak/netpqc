@@ -40,6 +40,7 @@ _SYS_DESCR_VENDORS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bArista\b", re.IGNORECASE), "arista"),
     (re.compile(r"\bPalo Alto\b|\bPAN-OS\b", re.IGNORECASE), "paloalto"),
     (re.compile(r"\bForti(?:net|Gate|OS|Switch|Wifi|AP)\b", re.IGNORECASE), "fortinet"),
+    (re.compile(r"\bArubaOS\b"), "aruba"),
     (re.compile(r"^Linux\s"), "linux"),
 ]
 
@@ -57,7 +58,10 @@ _ENTERPRISE_VENDORS: dict[int, str] = {
     3375: "f5",
     6527: "nokia",
     12356: "fortinet",
+    # Aruba controllers and APs (ArubaOS 6 and 8) use 14823. AOS-CX switches use HPE's 47196
+    # (ARUBAWIRED-NETWORKING-OID: arubaOS-CX is 1.3.6.1.4.1.47196.4.1.1), which is the same maker.
     14823: "aruba",
+    47196: "aruba",
     25461: "paloalto",
     30065: "arista",
 }
