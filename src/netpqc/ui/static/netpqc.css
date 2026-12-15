@@ -215,6 +215,10 @@ details > summary { cursor: pointer; color: var(--accent); font-size: 0.8rem; fo
   color: var(--text-strong); font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer;
 }
 .menu-list button:hover, .menu-list button:focus-visible { background: var(--slate-700); }
+/* Settings: rows with an icon and a label, rather than a title over a small caption. */
+.menu-actions button { flex-direction: row; align-items: center; gap: 0.55rem; }
+.menu-actions .icon { flex: none; }
+.menu-actions .dot { display: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; }
 .menu-list small { color: var(--muted); font-family: var(--mono); font-size: 0.7rem; }
 
 /* dialogs */
@@ -655,12 +659,13 @@ textarea.secret-text:focus { -webkit-text-security: none; }
   border: 1px solid var(--border); border-radius: 0.55rem; background: var(--slate-950); font-size: 0.8rem; }
 .ipam-conn .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--emerald-400); }
 .ipam-conn .mono { word-break: break-all; }
-#ipam-button[data-connected="true"] { border-color: rgb(var(--emerald-500) / 50%); }
-#ipam-button .dot { display: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--emerald-400); }
+#ipam-button .dot { background: var(--emerald-400); }
 #ipam-button[data-connected="true"] .dot { display: inline-block; }
-#update-button .dot { display: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--amber-400); }
-#update-button[data-available="true"] { border-color: rgb(var(--amber-500) / 50%); }
+#update-button .dot, #settings-button .dot { background: var(--amber-400); }
 #update-button[data-available="true"] .dot { display: inline-block; }
+#settings-button .dot { display: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; }
+#settings-button[data-attention="true"] { border-color: rgb(var(--amber-500) / 50%); }
+#settings-button[data-attention="true"] .dot { display: inline-block; }
 .update-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0; font-size: 0.85rem; }
 .update-facts dt { color: var(--muted); }
 .update-facts dd { margin: 0; }
@@ -721,3 +726,28 @@ textarea.secret-text:focus { -webkit-text-security: none; }
 .cfg-asymmetric { border-color: #b7791f; }
 .cfg-symmetric_psk { border-color: #2f855a; }
 .cfg-weak { border-color: #c53030; }
+
+/* Environments: the member scans above the combined report, and the environments dialog. */
+.drill-note { display: flex; gap: 0.5rem; align-items: flex-start; color: var(--amber-400, var(--muted)); font-size: 0.8rem; }
+.env-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.env-targets { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24rem; }
+.env-list { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.env-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: 0.5rem; }
+.env-name { font-weight: 600; }
+.env-row .btn { margin-left: auto; }
+
+/* Environment management screen. */
+.report-actions { display: flex; align-items: flex-start; gap: 0.5rem; }
+.env-manage { display: grid; gap: 0.7rem; margin-bottom: 1rem; }
+.env-edit { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(14rem, 1fr) auto; align-items: end; gap: 0.6rem; }
+.env-edit label { display: grid; gap: 0.25rem; font-size: 0.8rem; }
+.env-filter { min-width: 18rem; }
+.env-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.env-table th, .env-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.env-table thead th { color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.env-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.env-table .env-targets { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-desc { min-width: 16rem; }
+.env-desc-row { display: flex; align-items: center; gap: 0.3rem; }
+.env-desc-row input { flex: 1; min-width: 0; }
+@media (max-width: 800px) { .env-edit { grid-template-columns: 1fr; } }

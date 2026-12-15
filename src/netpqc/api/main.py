@@ -45,6 +45,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from netpqc import __version__
 from netpqc.api.auth import load_api_keys, require_api_key
+from netpqc.api.environments import router as environments_router
 from netpqc.api.ipam_connections import IpamConnections
 from netpqc.api.local_only import LocalOnlyMiddleware, local_only_enabled
 from netpqc.api.report import build_report, report_to_csv
@@ -61,8 +62,10 @@ from netpqc.api.schemas import (
     ScanRequest,
     ScanResponse,
     ScanSummary,
+    ScanUpdate,
 )
 from netpqc.api.service import (
+    EnvironmentNotFoundError,
     ScanNotFoundError,
     load_scan,
     record_ipam_scan,
@@ -121,6 +124,7 @@ app = FastAPI(title="netpqc", version=__version__, lifespan=lifespan)
 # Dashboard at / (and /scans/{id} for browsers), report panel, SSE progress.
 app.include_router(ui_router)
 app.include_router(update_router)
+app.include_router(environments_router)
 app.add_middleware(ScanPageMiddleware)
 # Outermost: refuses non-loopback Host / cross-origin requests when NETPQC_LOCAL_ONLY is set.
 app.add_middleware(LocalOnlyMiddleware)
@@ -205,7 +209,12 @@ def create_scan(
                 '(or pip install "netpqc[snmp]") and restart'
             ),
         )
-    scan = record_scan(db, body)
+    try:
+        scan = record_scan(db, body)
+    except EnvironmentNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Environment not found"
+        ) from None
     credentials = body.login.credentials() if body.login else None
     snmp = body.snmp.settings() if body.snmp else None
     return _start(
@@ -378,6 +387,15 @@ def get_scan(scan_id: int, db: SessionDep) -> ScanDetail:
     return ScanDetail.model_validate(
         {**summary_fields(scan), "hosts": [_host_out(sh) for sh in scan.scan_hosts]}
     )
+
+
+@app.patch("/scans/{scan_id}", response_model=ScanSummary, dependencies=AUTH)
+def update_scan(scan_id: int, body: ScanUpdate, db: SessionDep) -> ScanSummary:
+    """Change a scan's description. Nothing else about a scan can be edited."""
+    scan = _load_scan(db, scan_id)
+    scan.description = body.description
+    db.commit()
+    return ScanSummary.model_validate(summary_fields(scan))
 
 
 @app.get(

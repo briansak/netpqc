@@ -15,7 +15,7 @@ from netpqc.api.schemas import (
     StagedTarget,
     TargetSpec,
 )
-from netpqc.db.models import Host, Scan, ScanHost
+from netpqc.db.models import Environment, Host, Scan, ScanHost
 from netpqc.discovery.ipam import IpamInventory, IpamSource, auto_methods
 from netpqc.discovery.methods import MAX_TARGETS_PER_REQUEST
 
@@ -24,11 +24,17 @@ class ScanNotFoundError(LookupError):
     pass
 
 
+class EnvironmentNotFoundError(LookupError):
+    pass
+
+
 def record_scan(db: Session, body: ScanRequest, ipam: dict[str, Any] | None = None) -> Scan:
     """Store a pending scan with one ScanHost per unique target host, and commit.
 
     ``ipam`` describes the IPAM sync that staged the targets, if any.
     """
+    if body.environment_id is not None and db.get(Environment, body.environment_id) is None:
+        raise EnvironmentNotFoundError(body.environment_id)
     plan = body.plan()
     addresses = [address for address, _, _ in plan]
     existing = {
@@ -42,6 +48,8 @@ def record_scan(db: Session, body: ScanRequest, ipam: dict[str, Any] | None = No
         crawl_allowlist=body.crawl_allowlist or None,
         eval_standard=body.eval_standard,
         ipam=ipam,
+        environment_id=body.environment_id,
+        description=body.description,
     )
     for address, vendor, methods in plan:
         host = existing.get(address) or Host(address=address)
@@ -157,6 +165,8 @@ def summary_fields(scan: Scan) -> dict[str, object]:
         "started_at": scan.started_at,
         "finished_at": scan.finished_at,
         "error": scan.error,
+        "environment_id": scan.environment_id,
+        "description": scan.description or "",
     }
 
 
@@ -173,3 +183,25 @@ def load_scan(db: Session, scan_id: int) -> Scan:
     if scan is None:
         raise ScanNotFoundError(scan_id)
     return scan
+
+
+def load_environment(db: Session, environment_id: int) -> Environment:
+    environment = db.get(Environment, environment_id)
+    if environment is None:
+        raise EnvironmentNotFoundError(environment_id)
+    return environment
+
+
+def load_environment_scans(db: Session, environment_id: int) -> list[Scan]:
+    """The member scans of an environment, newest first, with their hosts and findings."""
+    return list(
+        db.scalars(
+            select(Scan)
+            .where(Scan.environment_id == environment_id)
+            .options(
+                selectinload(Scan.scan_hosts).selectinload(ScanHost.host),
+                selectinload(Scan.scan_hosts).selectinload(ScanHost.findings),
+            )
+            .order_by(Scan.created_at.desc(), Scan.id.desc())
+        )
+    )

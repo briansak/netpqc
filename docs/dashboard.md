@@ -15,11 +15,14 @@ with a monospace face for IPs, algorithms, curves and key sizes.
 response as before. Both carry `Vary: Accept`. The page shows the same shell
 for any id, so it reveals nothing about which scans exist.
 
-- **Navigation bar.** Scan selector (updates the URL), a live status
-  indicator, **New Scan**, **Connect IPAM** (it shows the connected IPAM, e.g.
-  "IPAM: NetBox"), **Export** (CBOM JSON, CSV, standalone HTML, JSON), **Updates**
-  (see [Updates](#updates)) and the API key button.
-- **New Scan.** Targets (IPs, CIDRs, DNS names, one per line) with discovery
+- **Navigation bar.** Scan selector (updates the URL; environments are listed first, see
+  [Environments](#environments)), a live status indicator, and the core actions as buttons:
+  **Environments**, **New Scan** and **Export** (CBOM JSON, CSV, standalone HTML, JSON).
+  The **Settings** menu holds the rest: **Connect IPAM** (it shows the connected IPAM, e.g.
+  "IPAM: NetBox"), **Updates** (see [Updates](#updates)) and **API key**. Settings shows an
+  amber dot when an update is available or a restart is needed.
+- **New Scan.** Targets (IPs, CIDRs, DNS names, one per line) with an optional
+  environment (see [Environments](#environments)) and discovery
   methods `tls_probe`, `ssh_probe`, `ikev2`, `redfish`, `model_driven` (NETCONF
   plus RESTCONF) and `lldp_crawl`, plus `ssh`, `snmp` and `ct_logs` under "More
   methods"; evaluation standard, LLDP depth and crawl allowlist. With an IPAM
@@ -153,9 +156,51 @@ curl -N -H "X-API-Key: $NETPQC_API_KEY" http://127.0.0.1:8000/scans/1/events
 curl -H "X-API-Key: $NETPQC_API_KEY" -OJ "http://127.0.0.1:8000/scans/1/report?format=html"
 ```
 
+## Environments
+
+One scan shows what was seen on one run. An **environment** groups the scans of one network,
+and its report combines them. Use it when a network is scanned in parts (by site, by
+discovery method, or again later) and you want one picture of the whole.
+
+- **Creating.** **Environments** lists them and creates one (a name, optionally a
+  description). Each has **Open** (the combined report) and **Manage**. Pick an environment in
+  **New Scan** to put the new scan in it from the start.
+- **Managing.** **Manage environment** (in the report's header, or **Manage** in the list) opens
+  a screen of its own, so a long list of scans never pushes the report down. It has the
+  environment's name and description, the scans in it (**Remove** takes one out and keeps it),
+  and the newest 200 scans that are not in it (**Add**; a scan that is in another environment
+  moves, and a scan is in at most one environment). Both lists have a filter box that matches
+  the scan number, description, targets and, for the second list, the environment it is in now.
+  **Delete environment** keeps its scans.
+- **Scan descriptions.** New Scan has an optional **Description**, a note such as "Building 2
+  closets, after the firmware upgrade". It shows in the scan picker and at the head of the scan's
+  report. A scan does not have to be in an environment when it is made: describe it, and add it
+  to an environment later from the management screen, where every row's description can be
+  edited and saved (Enter or **Save**).
+- **The combined report.** Each host is listed once, with the newest data for each part (see
+  below), and every host is rated again with the current rules, so the verdicts match a single
+  scan's. The posture cards, the matrix and the host views work as for a scan.
+- **Where each part came from.** A host's drill-down has a table of every part: the scan it came
+  from, when it was observed and its age. Parts are never dropped for being old; the age is
+  shown so you can judge it. If the newest scan of a host failed, its error is shown and the
+  data comes from the earlier scans that reached it.
+- **Read-only.** An environment has no single scan to re-scan from, so the hosts of an
+  environment offer no **Re-scan this host**; re-scan from the scan that holds the host.
+  **Export** works here too: CBOM JSON, CSV, standalone HTML and JSON, each covering the whole
+  environment. The CSV's first column is `environment_id`, and the CBOM names the environment.
+- **Shape of the picture.** For a single-valued part (the platform, the cipher configuration,
+  boot state, one probe), the newest scan that has it is used whole, so its fields agree with
+  each other. For lists (TLS endpoints, certificates, neighbors, protocol configuration), the
+  union is kept, with the newest entry for each key. The platform prefers the scan that
+  identified the vendor.
+
+Nothing is stored for an environment: its report is computed from its scans each time it is
+opened, so adding or removing a scan changes it at once. The URL stays on the dashboard
+(`/`) for an environment; reopen it from **Environments**.
+
 ## Updates
 
-The **Updates** button shows the running version and the newest release. It turns amber
+**Settings > Updates** shows the running version and the newest release. It turns amber
 ("Update available") when the last check found a newer one.
 
 - **Check for updates** lists the project's release tags on GitHub: one request, with

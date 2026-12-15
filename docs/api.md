@@ -155,6 +155,29 @@ header if authentication is disabled.)
 - `GET /scans/{id}/report?format=html` returns the self-contained interactive
   report (`netpqc-scan-{id}.html`); see [Web dashboard and HTML report](dashboard.md).
 - `GET /scans/{id}/events` streams live progress as Server-Sent Events.
+- `POST /scan` takes an optional `description` (up to 500 characters, no control characters),
+  a note to tell scans apart and to group them into an environment later. Every scan summary
+  and report carries it as `description` (empty when none). `PATCH /scans/{id}` with
+  `{"description": "..."}` changes it; nothing else about a scan can be edited.
+- `GET /environments` lists environments (`id`, `name`, `description`, `scan_ids` newest first,
+  `host_count`). `POST /environments` creates one from `name` (1 to 64 characters, unique
+  ignoring case; `409` when taken) and an optional `description`. `GET` and `DELETE
+  /environments/{id}` read and delete one; deleting keeps its scans. `PATCH /environments/{id}`
+  renames it or changes its description (`name` and/or `description`; `409` when another
+  environment has the name).
+- `PUT /environments/{id}/scans/{scan_id}` puts a scan in the environment (a scan in another
+  environment moves). `DELETE` on the same path takes it out (`404` when it is not in the
+  environment). `POST /scan` accepts `environment_id` to start the scan in one (`404` when there is
+  no such environment).
+- `GET /environments/{id}/report?format=json|csv|cbom|html` returns the combined report, shaped
+  like a scan report, and takes the same formats as a scan's report (`csv`: the first column is
+  `environment_id`; `cbom`: CycloneDX 1.6 with the environment in its metadata; `html`: the
+  standalone file). `scan.id`
+  is the environment's id and `scan.environment_id` says so too. Each host carries `scan_ids`
+  (every scan that rated it), `latest_error` (the newest scan's failure, when older data is used)
+  and `provenance`: for each part of the host, the `component`, the `scan_id` it came from,
+  `observed_at` and `age_days`. `scans` lists the member scans, newest first. Hosts are rated
+  from the merged data with the current rules; see [Environments](dashboard.md#environments).
 
 Scan status goes `pending`, `running`, then `completed`. A host that fails gets
 `unknown` findings and an error message without failing the scan; `failed` is

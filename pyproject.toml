@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netpqc"
-version = "0.1.4"
+version = "0.1.5"
 description = "Open-source, multi-vendor post-quantum cryptography (PQC) readiness scanner for network devices."
 readme = "README.md"
 license = "Apache-2.0"

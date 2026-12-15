@@ -1,10 +1,25 @@
 {% from "_macros.html" import badge, tag, tags, vector_chip, support_chip %}
 {% set report = view.report %}
 {% set summary = report.summary %}
-<section class="report" data-scan-id="{{ report.scan.id }}" aria-labelledby="{{ view.ident }}-title">
+<section class="report"{% if view.environment %} data-environment-id="{{ view.environment.environment.id }}"{% else %} data-scan-id="{{ report.scan.id }}"{% endif %} aria-labelledby="{{ view.ident }}-title">
 <header class="report-head">
   <div>
+    {% if view.environment %}
+    {% set env = view.environment.environment %}
+    <h1 id="{{ view.ident }}-title">Environment <span class="mono">{{ env.name }}</span></h1>
+    {% if env.description %}<p class="muted">{{ env.description }}</p>{% endif %}
+    <dl class="meta">
+      <div><dt>Scans</dt><dd>{{ env.scan_ids | length }}</dd></div>
+      <div><dt>Hosts</dt><dd>{{ report.summary.host_count }}</dd></div>
+      <div><dt>Newest data</dt><dd>{{ time(report.scan.finished_at) }}</dd></div>
+      <div><dt>Standard</dt><dd>{{ view.standard }}{% if not report.scan.eval_standard %} <span class="muted">(matrix only)</span>{% endif %}</dd></div>
+      <div><dt>Advisory</dt><dd class="mono">NSA CSA {{ view.advisory_id }}</dd></div>
+      <div><dt>Mode</dt><dd>{{ report.scan.collection_mode or "—" }}</dd></div>
+      <div class="meta-wide"><dt>Targets</dt><dd class="mono">{{ view.targets or "—" }}</dd></div>
+    </dl>
+    {% else %}
     <h1 id="{{ view.ident }}-title">Scan <span class="mono">#{{ report.scan.id }}</span></h1>
+    {% if report.scan.description %}<p class="muted">{{ report.scan.description }}</p>{% endif %}
     <dl class="meta">
       <div><dt>Status</dt><dd><span class="badge s-{{ report.scan.status.value }}">{{ report.scan.status.value }}</span></dd></div>
       <div><dt>Standard</dt><dd>{{ view.standard }}{% if not report.scan.eval_standard %} <span class="muted">(matrix only)</span>{% endif %}</dd></div>
@@ -16,7 +31,13 @@
       {% if report.scan.ipam %}<div><dt>IPAM</dt><dd>{{ report.scan.ipam.get("source", "ipam") }}</dd></div>{% endif %}
       {% if report.scan.error %}<div class="meta-wide"><dt>Error</dt><dd class="text-rose">{{ report.scan.error }}</dd></div>{% endif %}
     </dl>
+    {% endif %}
   </div>
+  {% if view.environment and interactive %}
+  <div class="report-actions">
+    <button type="button" class="btn" data-env-manage="{{ view.environment.environment.id }}">{{ icon("layers") }} Manage environment</button>
+  </div>
+  {% endif %}
 </header>
 
 <section class="headline headline-{{ view.headline.slug }}" aria-labelledby="{{ view.ident }}-headline">

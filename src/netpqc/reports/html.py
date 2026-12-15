@@ -22,16 +22,21 @@ from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 from markupsafe import Markup
 
 from netpqc.api.schemas import (
     NOT_EVALUATED,
     CertificateTelemetry,
+    EnvironmentHost,
+    EnvironmentOut,
+    EnvironmentReport,
     HostTelemetry,
     ReportFinding,
     ReportHost,
     ScanReport,
+    ScanSummary,
 )
 from netpqc.db.models import CnsaTier, EvalStandard, MatrixPillar, PQCStatus
 from netpqc.discovery.methods import DEFAULT_METHODS
@@ -59,11 +64,27 @@ from netpqc.ui.templating import render, static_asset, static_data_uri
 __all__ = [
     "HtmlDocument",
     "csp_hash",
+    "render_environment_manage",
     "render_report_fragment",
     "render_report_html",
     "static_asset",
     "tier_presentation",
 ]
+
+# Labels for the parts of a host's snapshot, as the environment's data-sources table shows them.
+PART_LABELS = {
+    "platform": "Identity and platform",
+    "crypto": "Cipher configuration",
+    "boot": "Boot integrity",
+    "neighbors": "Neighbors",
+    "ssh_probe": "SSH probe",
+    "tls_probes": "TLS endpoints",
+    "ct": "Certificate transparency",
+    "ike_probe": "IKEv2 probe",
+    "redfish": "Redfish",
+    "certificates": "Device certificates",
+    "protocol_configs": "Protocol configuration",
+}
 
 # tier value -> (label, css slug, risk rank used for sorting; higher is worse)
 TIERS: dict[str, tuple[str, str, int]] = {
@@ -191,6 +212,16 @@ class FindingView:
 
 
 @dataclass(frozen=True)
+class ProvenanceView:
+    """One part of an environment host: where it came from and how old it is."""
+
+    label: str
+    scan_id: int
+    observed: str
+    age: str
+
+
+@dataclass(frozen=True)
 class HostRow:
     ident: str
     host: ReportHost
@@ -220,6 +251,10 @@ class HostRow:
     support_chips: list[tuple[str, str, str]] = field(default_factory=list)
     # Nothing was collected from the host: it is listed in the collapsed group at the end.
     silent: bool = False
+    # Environments only: where each part of the host came from, newest first.
+    provenance: list[ProvenanceView] = field(default_factory=list)
+    # Environments only: the newest scan's error when that scan failed but older data is used.
+    latest_error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -287,6 +322,14 @@ class ReportView:
     )
     generated: str = ""
     eval_standard: str = EvalStandard.CNSA_2_0.value
+    # Set for an environment: its name, member scans and the data-sources view.
+    environment: EnvironmentReport | None = None
+
+
+def _age(days: int) -> str:
+    if days <= 0:
+        return "today"
+    return f"{days} day" + ("" if days == 1 else "s") + " old"
 
 
 def _time(value: datetime | None) -> str:
@@ -663,8 +706,23 @@ def _row(
         for p, _ in PILLAR_COLUMNS
         if (d := host.pillar_details.get(p)) is not None and p is not MatrixPillar.CNSA_APPROVAL
     ]
+    provenance: list[ProvenanceView] = []
+    latest_error: str | None = None
+    if isinstance(host, EnvironmentHost):
+        provenance = [
+            ProvenanceView(
+                PART_LABELS.get(part.component, part.component),
+                part.scan_id,
+                _time(part.observed_at),
+                _age(part.age_days),
+            )
+            for part in host.provenance
+        ]
+        latest_error = host.latest_error
     return HostRow(
         ident=ident,
+        provenance=provenance,
+        latest_error=latest_error,
         host=host,
         platform=platform,
         cells=cells,
@@ -697,7 +755,9 @@ def _row(
 def build_view(report: ScanReport, catalog: Catalog | None = None) -> ReportView:
     catalog = catalog or default_catalog()
     summary = report.summary
-    prefix = f"s{report.scan.id}"
+    environment = report if isinstance(report, EnvironmentReport) else None
+    # Element ids must not collide when a scan and an environment are both on one page.
+    prefix = f"e{environment.environment.id}" if environment else f"s{report.scan.id}"
     now = (
         report.generated_at
         if report.generated_at.tzinfo
@@ -757,6 +817,7 @@ def build_view(report: ScanReport, catalog: Catalog | None = None) -> ReportView
         silent_summary=_silent_summary(silent_rows) if silent_rows else "",
         generated=_time(report.generated_at),
         eval_standard=standard.value,
+        environment=environment,
     )  # fmt: skip
 
 
@@ -764,9 +825,20 @@ def build_view(report: ScanReport, catalog: Catalog | None = None) -> ReportView
 
 
 def render_report_fragment(report: ScanReport) -> str:
-    """The report body for the dashboard (with re-scan actions); no scripts or styles."""
+    """The report body for the dashboard (with re-scan actions); no scripts or styles.
+
+    An environment has no single scan to re-scan from, so its hosts are read-only here.
+    """
     return render("report_body.html", view=build_view(report), time=_time, tier=Badge.of,
-                  rescan=True)  # fmt: skip
+                  rescan=not isinstance(report, EnvironmentReport), interactive=True)  # fmt: skip
+
+
+def render_environment_manage(
+    environment: EnvironmentOut, scans: list[ScanSummary], candidates: list[dict[str, Any]]
+) -> str:
+    """The screen that manages an environment: its details, its scans, and scans to add."""
+    return render("environment_manage.html", environment=environment, scans=scans,
+                  candidates=candidates, time=_time)  # fmt: skip
 
 
 def csp_hash(source: str) -> str:
@@ -796,6 +868,7 @@ def render_report_html(report: ScanReport) -> HtmlDocument:
         time=_time,
         tier=Badge.of,
         rescan=False,
+        interactive=False,
         policy=policy,
         style=Markup(style),
         script=Markup(script),

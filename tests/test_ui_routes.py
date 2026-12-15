@@ -187,7 +187,13 @@ def test_navigation_bar(client: TestClient) -> None:
     assert menu["role"] == "menu" and "hidden" in menu
     formats = [a["data-export"] for t, a in page.tags if "data-export" in a]
     assert formats == ["cbom", "csv", "html", "json"]
-    assert page.find("button", id="api-key-button")
+    # Core actions are buttons; the rest live in the Settings menu.
+    settings = page.find("button", id="settings-button")[0]
+    assert settings["aria-haspopup"] == "menu" and settings["aria-controls"] == "settings-list"
+    items = [a for t, a in page.tags if t == "button" and a.get("role") == "menuitem"]
+    menu_ids = [a["id"] for a in items if "id" in a]
+    assert menu_ids == ["ipam-button", "update-button", "api-key-button"]
+    assert "hidden" in page.find("ul", id="settings-list")[0]
     # The key dialog submits "save" on Enter (first submit button).
     key_buttons = [a for t, a in page.tags if t == "button" and a.get("value")]
     assert [b["value"] for b in key_buttons] == ["save", "clear", "cancel"]

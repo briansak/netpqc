@@ -165,7 +165,7 @@ own timeouts end it.
 
 ## Update checks
 
-The dashboard's **Updates** button asks GitHub for the newest release (see
+The dashboard's **Settings > Updates** asks GitHub for the newest release (see
 [Updates](dashboard.md#updates)).
 
 | Variable | Default | Meaning |

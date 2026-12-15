@@ -35,8 +35,8 @@
     <select id="scan-select" disabled><option value="">Loading scans…</option></select></label>
   <span class="live" id="live" data-state="idle" role="status"><span class="dot" aria-hidden="true"></span><span id="live-text">Idle</span></span>
   <span class="spacer"></span>
+  <button type="button" class="btn" id="environments-button" aria-haspopup="dialog">{{ icon("layers") }} Environments</button>
   <button type="button" class="btn primary" id="new-scan">{{ icon("plus") }} New Scan</button>
-  <button type="button" class="btn" id="ipam-button" data-connected="false" aria-haspopup="dialog">{{ icon("database") }}<span class="dot" aria-hidden="true"></span><span id="ipam-button-text">Connect IPAM</span></button>
   <div class="menu">
     <button type="button" class="btn" id="export-button" aria-haspopup="menu" aria-expanded="false" aria-controls="export-list" disabled>{{ icon("download") }} Export {{ icon("chevron-down") }}</button>
     <ul class="menu-list" id="export-list" role="menu" aria-labelledby="export-button" hidden>
@@ -46,8 +46,14 @@
       <li role="none"><button type="button" role="menuitem" data-export="json">JSON report <small>fleet summary and findings</small></button></li>
     </ul>
   </div>
-  <button type="button" class="btn" id="update-button" data-available="false" aria-haspopup="dialog">{{ icon("upgrade") }}<span class="dot" aria-hidden="true"></span><span id="update-button-text">Updates</span></button>
-  <button type="button" class="btn icon-only" id="api-key-button" aria-label="API key">{{ icon("key") }}</button>
+  <div class="menu">
+    <button type="button" class="btn" id="settings-button" data-attention="false" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-list">{{ icon("settings") }}<span class="dot" aria-hidden="true"></span> Settings {{ icon("chevron-down") }}</button>
+    <ul class="menu-list menu-actions" id="settings-list" role="menu" aria-labelledby="settings-button" hidden>
+      <li role="none"><button type="button" role="menuitem" id="ipam-button" data-connected="false" aria-haspopup="dialog">{{ icon("database") }}<span class="dot" aria-hidden="true"></span><span id="ipam-button-text">Connect IPAM</span></button></li>
+      <li role="none"><button type="button" role="menuitem" id="update-button" data-available="false" aria-haspopup="dialog">{{ icon("upgrade") }}<span class="dot" aria-hidden="true"></span><span id="update-button-text">Updates</span></button></li>
+      <li role="none"><button type="button" role="menuitem" id="api-key-button">{{ icon("key") }}<span>API key</span></button></li>
+    </ul>
+  </div>
 </header>
 <main class="shell">
   <section class="card progress-card" id="progress-card" aria-labelledby="progress-title" hidden>
@@ -197,6 +203,14 @@
           <p class="hint">Used for this scan only: kept in memory while it runs, never stored or shown again. Needs the <code>netpqc[snmp]</code> extra on the server.</p>
         </div>
       </fieldset>
+      <label for="manual-description">Description <span class="hint">(optional)</span>
+        <input id="manual-description" name="description" maxlength="500" autocomplete="off" placeholder="Building 2 closets, after the firmware upgrade">
+        <span class="hint">A note to tell this scan from others, and to find it when you group scans into an environment.</span></label>
+      <div class="form-row">
+        <label for="manual-environment">Environment
+          <select id="manual-environment" name="environment_id"><option value="">None</option></select>
+          <span class="hint">Adds this scan to a combined picture of one environment.</span></label>
+      </div>
       <div class="form-row">
         {{ standard_select("manual-standard") }}
         <label for="lldp-depth">LLDP max depth<input id="lldp-depth" name="lldp_max_depth" type="number" min="0" max="5" placeholder="1"></label>
@@ -209,6 +223,26 @@
       </div>
     </div>
   </form>
+</dialog>
+
+<dialog id="env-dialog" class="narrow" aria-labelledby="env-title">
+  <div class="form">
+    <div class="dialog-head"><h2 id="env-title">{{ icon("layers") }} Environments</h2>
+      <button type="button" class="btn ghost icon-only" data-close aria-label="Close">{{ icon("x") }}</button></div>
+    <div class="dialog-body">
+      <p class="hint">An environment groups the scans of one network into one picture. For each host, the newest data for each part is used and the host is rated again with the current rules. Add a scan from the environment's page, or pick an environment when you start a scan.</p>
+      <ul class="env-list" id="env-list" aria-label="Environments"></ul>
+      <form id="env-form" class="form" novalidate>
+        <h3>New environment</h3>
+        <label for="env-name">Name<input id="env-name" name="name" required maxlength="64" autocomplete="off" spellcheck="false" placeholder="Campus core"></label>
+        <label for="env-description">Description <span class="hint">(optional)</span><input id="env-description" name="description" maxlength="500" autocomplete="off" placeholder="Buildings 1 to 4, data centre excluded"></label>
+        <div class="actions">
+          <button type="button" class="btn ghost" data-close>Close</button>
+          <button type="submit" class="btn primary">{{ icon("plus") }} Create and open</button>
+        </div>
+      </form>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="ipam-dialog" class="narrow" aria-labelledby="ipam-title">

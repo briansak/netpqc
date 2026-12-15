@@ -1,6 +1,7 @@
 /* NetPQC dashboard: API key handling, scan selector and history (/scans/{id}),
  * the New Scan modal (with "Pull hosts from IPAM"), the Connect IPAM modal, the Updates
- * modal (check for a newer release, update a git checkout), exports,
+ * modal (check for a newer release, update a git checkout), environments (groups of scans
+ * reported together), exports,
  * and live progress over SSE (read with
  * fetch, because EventSource cannot send the X-API-Key header). Data is inserted
  * with textContent only; the one HTML insertion is the report panel, which the
@@ -15,6 +16,11 @@
     watch: null,
     current: null,
     scans: [],
+    environments: [],
+    // The environment on screen (its id), or null when a scan is on screen.
+    environment: null,
+    // True while the management screen of that environment is on screen.
+    manage: false,
     keyWaiters: [],
     filters: [],
     ipam: [],
@@ -172,7 +178,21 @@
   /* -- scans and the report panel ------------------------------------------------ */
 
   function scanLabel(scan) {
-    return "#" + scan.id + " · " + scan.status + " · " + scan.host_count + " hosts · " + formatTime(scan.created_at);
+    var note = scan.description
+      ? " · " + (scan.description.length > 40 ? scan.description.slice(0, 40) + "…" : scan.description)
+      : "";
+    return "#" + scan.id + note + " · " + scan.status + " · " + scan.host_count + " hosts · " + formatTime(scan.created_at);
+  }
+
+  function environmentLabel(environment) {
+    return (
+      environment.name +
+      " · " +
+      environment.scan_ids.length +
+      " scans · " +
+      environment.host_count +
+      " hosts"
+    );
   }
 
   async function loadScans() {
@@ -184,7 +204,12 @@
       if (!(err instanceof ApiError && err.status === 401)) setLive("error", err.message || String(err));
       return [];
     }
-    if (!state.scans.length) {
+    try {
+      state.environments = await (await request("/environments")).json();
+    } catch (err) {
+      state.environments = [];
+    }
+    if (!state.scans.length && !state.environments.length) {
       select.replaceChildren(el("option", { value: "", text: "No scans yet" }));
       select.disabled = true;
       return [];
@@ -192,15 +217,30 @@
     var known = state.scans.some(function (scan) {
       return scan.id === state.current;
     });
-    select.replaceChildren.apply(
-      select,
-      (state.current && !known ? [el("option", { value: state.current, text: "#" + state.current })] : []).concat(
-        state.scans.map(function (scan) {
-          return el("option", { value: scan.id, text: scanLabel(scan) });
-        })
-      )
+    var groups = [];
+    if (state.environments.length) {
+      groups.push(
+        el(
+          "optgroup",
+          { label: "Environments" },
+          state.environments.map(function (environment) {
+            return el("option", { value: "env:" + environment.id, text: environmentLabel(environment) });
+          })
+        )
+      );
+    }
+    var scanOptions = (state.current && !known && !state.environment
+      ? [el("option", { value: state.current, text: "#" + state.current })]
+      : []
+    ).concat(
+      state.scans.map(function (scan) {
+        return el("option", { value: scan.id, text: scanLabel(scan) });
+      })
     );
-    if (state.current) select.value = String(state.current);
+    if (scanOptions.length) groups.push(el("optgroup", { label: "Scans" }, scanOptions));
+    select.replaceChildren.apply(select, groups);
+    if (state.environment) select.value = "env:" + state.environment;
+    else if (state.current) select.value = String(state.current);
     select.disabled = false;
     if ($("live").getAttribute("data-state") !== "live") setLive("idle", "Idle");
     return state.scans;
@@ -212,8 +252,19 @@
     })[0];
   }
 
+  // The one HTML insertion in this file: a panel the server rendered with every value escaped.
+  function showPanel(html) {
+    var slot = $("report-slot");
+    var template = document.createElement("template");
+    template.innerHTML = html;
+    slot.replaceChildren(template.content);
+    if (window.NetPQC) window.NetPQC.enhance(slot);
+  }
+
   async function selectScan(scanId, push) {
     state.current = scanId;
+    state.environment = null;
+    state.manage = false;
     $("scan-select").value = String(scanId);
     $("export-button").disabled = false;
     if (push && window.location.pathname !== "/scans/" + scanId) {
@@ -221,11 +272,7 @@
     }
     var slot = $("report-slot");
     try {
-      var html = await (await request("/ui/scans/" + scanId + "/panel", { headers: { Accept: "text/html" } })).text();
-      var template = document.createElement("template");
-      template.innerHTML = html; // server-rendered, all values escaped
-      slot.replaceChildren(template.content);
-      if (window.NetPQC) window.NetPQC.enhance(slot);
+      showPanel(await (await request("/ui/scans/" + scanId + "/panel", { headers: { Accept: "text/html" } })).text());
       document.title = "NetPQC — scan #" + scanId;
     } catch (err) {
       slot.replaceChildren(el("div", { class: "card placeholder" }, [el("p", { text: err.message || String(err) })]));
@@ -235,17 +282,240 @@
     if (scan && (scan.status === "pending" || scan.status === "running")) watch(scanId);
   }
 
+  // An environment has no single scan: its page is the combined report and the scans in it.
+  // Scans can still be watched in the background; only the report on screen changes.
+  async function selectEnvironment(environmentId) {
+    state.current = null;
+    state.environment = environmentId;
+    state.manage = false;
+    $("scan-select").value = "env:" + environmentId;
+    $("export-button").disabled = false;
+    if (window.location.pathname !== "/") window.history.pushState({ environmentId: environmentId }, "", "/");
+    var slot = $("report-slot");
+    try {
+      var html = await (await request("/ui/environments/" + environmentId + "/panel", { headers: { Accept: "text/html" } })).text();
+      if (state.environment !== environmentId || state.manage) return; // the user has moved on
+      showPanel(html);
+      document.title = "NetPQC — " + environmentName(environmentId);
+    } catch (err) {
+      if (state.environment !== environmentId || state.manage) return;
+      slot.replaceChildren(el("div", { class: "card placeholder" }, [el("p", { text: err.message || String(err) })]));
+    }
+  }
+
+  function environmentName(environmentId) {
+    var environment = state.environments.filter(function (item) {
+      return item.id === environmentId;
+    })[0];
+    return environment ? environment.name : "environment #" + environmentId;
+  }
+
+  // Show or hide the rows of a scan table that do not match the filter box above it.
+  function applyFilter(input) {
+    var needle = input.value.trim().toLowerCase();
+    var body = $(input.getAttribute("data-env-filter"));
+    if (!body) return;
+    body.querySelectorAll("tr").forEach(function (row) {
+      row.hidden = needle !== "" && (row.getAttribute("data-filter-text") || "").indexOf(needle) === -1;
+    });
+  }
+
+  // The management screen of an environment: details, its scans, and scans to add.
+  async function showManage(environmentId) {
+    var filters = {};
+    document.querySelectorAll("[data-env-filter]").forEach(function (input) {
+      filters[input.getAttribute("data-env-filter")] = input.value;
+    });
+    state.current = null;
+    state.environment = environmentId;
+    state.manage = true;
+    $("scan-select").value = "env:" + environmentId;
+    // The management screen has no report to export; the report view does.
+    $("export-button").disabled = true;
+    if (window.location.pathname !== "/") window.history.pushState({ environmentId: environmentId }, "", "/");
+    try {
+      var html = await (await request("/ui/environments/" + environmentId + "/manage", { headers: { Accept: "text/html" } })).text();
+      if (state.environment !== environmentId || !state.manage) return;
+      showPanel(html);
+      document.querySelectorAll("[data-env-filter]").forEach(function (input) {
+        var saved = filters[input.getAttribute("data-env-filter")];
+        if (saved) {
+          input.value = saved;
+          applyFilter(input);
+        }
+      });
+      document.title = "NetPQC — manage " + environmentName(environmentId);
+    } catch (err) {
+      if (state.environment !== environmentId || !state.manage) return;
+      $("report-slot").replaceChildren(
+        el("div", { class: "card placeholder" }, [el("p", { text: err.message || String(err) })])
+      );
+    }
+  }
+
+  async function refreshEnvironment(environmentId) {
+    await loadScans();
+    if (state.environment !== environmentId) return;
+    if (state.manage) await showManage(environmentId);
+    else await selectEnvironment(environmentId);
+  }
+
+  function patchJson(path, body) {
+    return request(path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function saveEnvironment(form) {
+    var id = Number(form.getAttribute("data-env-edit"));
+    var name = form.elements.name.value.trim();
+    if (!name) {
+      form.elements.name.focus();
+      toast("Give the environment a name.", true);
+      return;
+    }
+    setBusy(form, true);
+    try {
+      await patchJson("/environments/" + id, { name: name, description: form.elements.description.value.trim() });
+      toast("Environment saved.");
+      await refreshEnvironment(id);
+    } catch (err) {
+      toast(err.message || String(err), true);
+    } finally {
+      setBusy(form, false);
+    }
+  }
+
+  // The actions of the environment screens (see ui/templates/environment_manage.html and
+  // the Manage button of the environment report).
+  async function environmentAction(button) {
+    try {
+      if (button.hasAttribute("data-env-manage")) {
+        await showManage(Number(button.getAttribute("data-env-manage")));
+      } else if (button.hasAttribute("data-env-back")) {
+        await selectEnvironment(Number(button.getAttribute("data-env-back")));
+      } else if (button.hasAttribute("data-scan-describe")) {
+        var describedId = button.getAttribute("data-scan-describe");
+        var field = $("scan-desc-" + describedId);
+        await patchJson("/scans/" + describedId, { description: field.value.trim() });
+        toast("Description of scan #" + describedId + " saved.");
+        await loadScans(); // the picker shows descriptions
+      } else if (button.hasAttribute("data-env-remove")) {
+        var environmentId = button.getAttribute("data-env-id");
+        var scanId = button.getAttribute("data-env-remove");
+        await request("/environments/" + environmentId + "/scans/" + scanId, { method: "DELETE" });
+        toast("Scan #" + scanId + " removed from the environment.");
+        await refreshEnvironment(Number(environmentId));
+      } else if (button.hasAttribute("data-env-add")) {
+        var target = button.getAttribute("data-env-add");
+        var added = button.getAttribute("data-scan");
+        await request("/environments/" + target + "/scans/" + added, { method: "PUT" });
+        toast("Scan #" + added + " added.");
+        await refreshEnvironment(Number(target));
+      } else {
+        var id = button.getAttribute("data-env-delete");
+        var name = button.getAttribute("data-env-name");
+        if (!window.confirm("Delete the environment \u201c" + name + "\u201d?\n\nIts scans are kept; they just belong to no environment.")) return;
+        await request("/environments/" + id, { method: "DELETE" });
+        state.environment = null;
+        state.manage = false;
+        toast("Environment deleted.");
+        await loadScans();
+        $("report-slot").replaceChildren(
+          el("div", { class: "card placeholder" }, [el("p", { text: "Environment deleted. Pick a scan or environment above." })])
+        );
+        document.title = "NetPQC";
+      }
+    } catch (err) {
+      toast(err.message || String(err), true);
+    }
+  }
+
+  function renderEnvironments() {
+    var list = $("env-list");
+    if (!state.environments.length) {
+      list.replaceChildren(el("li", { class: "muted", text: "No environments yet." }));
+      return;
+    }
+    list.replaceChildren.apply(
+      list,
+      state.environments.map(function (environment) {
+        return el("li", { class: "env-row" }, [
+          el("span", { class: "env-name", text: environment.name }),
+          el("span", { class: "muted", text: environment.scan_ids.length + " scans · " + environment.host_count + " hosts" }),
+          environment.description ? el("span", { class: "hint", text: environment.description }) : null,
+          el("button", { type: "button", class: "btn", "data-env-open": environment.id, text: "Open" }),
+          el("button", { type: "button", class: "btn ghost", "data-env-manage-open": environment.id, text: "Manage" }),
+        ]);
+      })
+    );
+  }
+
+  async function openEnvironments() {
+    await loadScans();
+    renderEnvironments();
+    $("env-dialog").showModal();
+  }
+
+  async function submitEnvironment(event) {
+    event.preventDefault();
+    var form = event.currentTarget;
+    var name = form.elements.name.value.trim();
+    if (!name) {
+      form.elements.name.focus();
+      toast("Give the environment a name.", true);
+      return;
+    }
+    setBusy(form, true);
+    try {
+      var created = await postJson("/environments", {
+        name: name,
+        description: form.elements.description.value.trim(),
+      });
+      form.reset();
+      $("env-dialog").close();
+      await loadScans();
+      await selectEnvironment(created.id);
+      toast("Environment “" + created.name + "” created. Start a scan into it or add one from its page.");
+    } catch (err) {
+      toast(err.message || String(err), true);
+    } finally {
+      setBusy(form, false);
+    }
+  }
+
+  // The environment choice in New Scan: the environment on screen is preselected.
+  function fillEnvironmentChoice() {
+    var select = $("manual-environment");
+    var options = [el("option", { value: "", text: "None" })].concat(
+      state.environments.map(function (environment) {
+        return el("option", { value: environment.id, text: environment.name });
+      })
+    );
+    select.replaceChildren.apply(select, options);
+    select.value = state.environment ? String(state.environment) : "";
+  }
+
   function filenameFrom(response, fallback) {
     var match = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
     return match ? match[1] : fallback;
   }
 
   async function download(format) {
-    if (!state.current) return;
+    // A scan or an environment: the same formats, from the matching report route.
+    var path = state.environment
+      ? "/environments/" + state.environment
+      : state.current
+        ? "/scans/" + state.current
+        : null;
+    if (!path) return;
+    var stem = state.environment ? "netpqc-environment-" + state.environment : "netpqc-scan-" + state.current;
     try {
-      var response = await request("/scans/" + state.current + "/report?format=" + encodeURIComponent(format));
+      var response = await request(path + "/report?format=" + encodeURIComponent(format));
       var url = URL.createObjectURL(await response.blob());
-      var link = el("a", { href: url, download: filenameFrom(response, "netpqc-scan-" + state.current + "." + format) });
+      var link = el("a", { href: url, download: filenameFrom(response, stem + "." + format) });
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -490,6 +760,8 @@
   async function launched(scan) {
     toast("Scan #" + scan.scan_id + " accepted: " + scan.host_count + " hosts.");
     state.current = scan.scan_id;
+    state.environment = null;
+    state.manage = false;
     await loadScans();
     window.history.pushState({ scanId: scan.scan_id }, "", "/scans/" + scan.scan_id);
     $("scan-select").value = String(scan.scan_id);
@@ -674,10 +946,13 @@
     if (form.elements.lldp_max_depth.value !== "") body.lldp_max_depth = Number(form.elements.lldp_max_depth.value);
     var allowlist = splitList(form.elements.crawl_allowlist.value);
     if (allowlist.length) body.crawl_allowlist = allowlist;
+    if (form.elements.environment_id.value) body.environment_id = Number(form.elements.environment_id.value);
+    if (form.elements.description.value.trim()) body.description = form.elements.description.value.trim();
     setBusy(form, true);
     try {
       var scan = await postJson("/scan", body);
       clearLogin();
+      form.elements.description.value = "";
       $("scan-dialog").close();
       await launched(scan);
     } catch (err) {
@@ -996,6 +1271,8 @@
     var pending = !!info.applied_version;
     var available = info.update_available && !pending;
     $("update-button").setAttribute("data-available", String(available || pending));
+    // The Settings menu hides the Updates item, so it carries the dot too.
+    $("settings-button").setAttribute("data-attention", String(available || pending));
     $("update-button-text").textContent = pending ? "Restart needed" : available ? "Update available" : "Updates";
     $("update-current").textContent = info.current_version;
     $("update-latest").textContent = info.latest_version || "not checked";
@@ -1066,9 +1343,22 @@
     }
   }
 
-  function closeMenu() {
-    $("export-list").hidden = true;
-    $("export-button").setAttribute("aria-expanded", "false");
+  // Header menus: Export and Settings. Each button owns the list named by aria-controls.
+  function closeMenus(except) {
+    document.querySelectorAll(".menu > button[aria-controls]").forEach(function (button) {
+      if (button === except) return;
+      $(button.getAttribute("aria-controls")).hidden = true;
+      button.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function toggleMenu(button) {
+    var list = $(button.getAttribute("aria-controls"));
+    var open = list.hidden;
+    closeMenus(button);
+    list.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) list.querySelector("button").focus();
   }
 
   function init() {
@@ -1090,8 +1380,19 @@
     });
 
     $("new-scan").addEventListener("click", function () {
+      fillEnvironmentChoice();
       $("scan-dialog").showModal();
     });
+    $("environments-button").addEventListener("click", openEnvironments);
+    $("env-list").addEventListener("click", function (event) {
+      var open = event.target.closest("[data-env-open]");
+      var manage = event.target.closest("[data-env-manage-open]");
+      if (!open && !manage) return;
+      $("env-dialog").close();
+      if (open) selectEnvironment(Number(open.getAttribute("data-env-open")));
+      else showManage(Number(manage.getAttribute("data-env-manage-open")));
+    });
+    $("env-form").addEventListener("submit", submitEnvironment);
     $("ipam-button").addEventListener("click", function () {
       $("ipam-dialog").showModal();
     });
@@ -1116,6 +1417,25 @@
     $("report-slot").addEventListener("click", function (event) {
       var button = event.target.closest("[data-rescan]");
       if (button) rescan(button);
+      var environmentButton = event.target.closest(
+        "[data-env-remove],[data-env-add],[data-env-delete],[data-env-manage],[data-env-back],[data-scan-describe]"
+      );
+      if (environmentButton) environmentAction(environmentButton);
+    });
+    $("report-slot").addEventListener("submit", function (event) {
+      var form = event.target.closest("form[data-env-edit]");
+      if (!form) return;
+      event.preventDefault();
+      saveEnvironment(form);
+    });
+    $("report-slot").addEventListener("input", function (event) {
+      if (event.target.hasAttribute("data-env-filter")) applyFilter(event.target);
+    });
+    $("report-slot").addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" || !event.target.hasAttribute("data-scan-desc")) return;
+      event.preventDefault();
+      var button = $("report-slot").querySelector('[data-scan-describe="' + event.target.getAttribute("data-scan-desc") + '"]');
+      if (button) environmentAction(button);
     });
     $("manual-form").addEventListener("submit", submitManual);
     $("manual-form").addEventListener("change", function (event) {
@@ -1155,31 +1475,39 @@
       }
     });
 
-    var exportButton = $("export-button");
-    exportButton.addEventListener("click", function () {
-      var open = $("export-list").hidden;
-      $("export-list").hidden = !open;
-      exportButton.setAttribute("aria-expanded", String(open));
-      if (open) $("export-list").querySelector("button").focus();
+    document.querySelectorAll(".menu > button[aria-controls]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        toggleMenu(button);
+      });
     });
     $("export-list").addEventListener("click", function (event) {
       var item = event.target.closest("[data-export]");
       if (!item) return;
-      closeMenu();
+      closeMenus();
       download(item.getAttribute("data-export"));
     });
+    // An item of Settings opens its dialog (handlers above); the menu closes behind it.
+    $("settings-list").addEventListener("click", function () {
+      closeMenus();
+    });
     document.addEventListener("click", function (event) {
-      if (!event.target.closest(".menu")) closeMenu();
+      if (!event.target.closest(".menu")) closeMenus();
     });
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && !$("export-list").hidden) {
-        closeMenu();
-        exportButton.focus();
-      }
+      if (event.key !== "Escape") return;
+      var open = document.querySelector(".menu > button[aria-expanded='true']");
+      if (!open) return;
+      closeMenus();
+      open.focus();
     });
 
     $("scan-select").addEventListener("change", function (event) {
-      var id = Number(event.target.value);
+      var value = event.target.value;
+      if (value.indexOf("env:") === 0) {
+        selectEnvironment(Number(value.slice(4)));
+        return;
+      }
+      var id = Number(value);
       if (id) selectScan(id, true);
     });
     window.addEventListener("popstate", function () {

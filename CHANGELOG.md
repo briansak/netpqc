@@ -6,6 +6,36 @@ All notable changes to netpqc are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-15
+
+### Changed
+
+- The dashboard bar keeps the core actions as buttons (Environments, New Scan, Export). Connect
+  IPAM, Updates and the API key moved into a **Settings** menu, which shows a dot when an update
+  is available or a restart is needed.
+
+### Added
+
+- **Environments.** A group of scans of one network, reported as one picture. Each host's
+  parts (platform, crypto, boot, probes, certificates, configuration) come from the newest
+  scan that observed them, and the host is rated again with the current rules. Every part keeps
+  the scan it came from and its age; nothing expires. A scan belongs to one environment (chosen
+  when it is started, or moved later). The dashboard has an **Environments** button, an
+  environment choice in New Scan, and an environment view with its member scans (add, remove,
+  delete). Hosts in an environment are read-only: re-scan from a scan. New routes:
+  `GET/POST /environments`, `GET/DELETE /environments/{id}`,
+  `PUT/DELETE /environments/{id}/scans/{scan_id}` and `GET /environments/{id}/report`; `POST /scan`
+  takes an optional `environment_id`. Migration `0006` adds the `environments` table and
+  `scans.environment_id`.
+- **Export for an environment**: CBOM JSON, CSV, standalone HTML and JSON from the environment's
+  report (`GET /environments/{id}/report?format=...`), from the same Export menu as a scan.
+- A **management screen** for each environment (name, description, its scans with Remove, and
+  scans to Add, each list filterable), kept apart from the report. `PATCH /environments/{id}`
+  renames or describes an environment.
+- An optional **description** on each scan (New Scan, `description` on `POST /scan`,
+  `PATCH /scans/{id}`), shown in the scan picker and the report, so scans can be told apart and
+  grouped into an environment after the fact. Migration `0007` adds `scans.description`.
+
 ## [0.1.4] - 2026-12-15
 
 ### Added

@@ -31,8 +31,9 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -230,6 +231,86 @@ def _with_source(draft: FindingDraft, sources: Mapping[str, str]) -> FindingDraf
     return draft.model_copy(update={"source": source}) if source else draft
 
 
+@dataclass(frozen=True)
+class HostEvaluation:
+    """What evaluating one snapshot produced. Storing it is up to the caller.
+
+    ``drafts`` are the rules-based findings that gate the pillars; ``matrix_drafts`` the
+    risk-matrix and isolation findings (only with a standard). ``matrix_ok`` is False when
+    the risk matrix could not be built: then the snapshot is not stored with the host.
+    """
+
+    drafts: list[FindingDraft]
+    matrix_drafts: list[FindingDraft] = field(default_factory=list)
+    error: str | None = None
+    matrix_ok: bool = False
+    matrix: dict[str, Any] | None = None
+    cnsa_status: CnsaTier = CnsaTier.UNKNOWN
+    requires_isolation: bool = False
+    isolation_reasons: list[str] | None = None
+
+
+def evaluate_result(
+    result: HostSnapshot,
+    registry: RulesRegistry,
+    standard: EvalStandard | None,
+    label: str,
+) -> HostEvaluation:
+    """Rate one collected snapshot. Never raises: a failure is reported in the result.
+
+    ``label`` names the host in log lines (for example "Scan 3: host 10.0.0.1").
+    """
+    try:
+        drafts = [_with_source(d, result.sources) for d in evaluate_host(result, registry)]
+    except Exception as exc:  # one bad host must not fail the scan
+        logger.exception("%s: evaluating failed", label)
+        error = _describe(exc)
+        return HostEvaluation(drafts=failure_findings(error), error=error)
+    try:
+        evaluation = evaluate_matrix(
+            result,
+            standard or EvalStandard.CNSA_2_0,
+            rules=registry.select_platform(result.platform),
+        )
+    except Exception:  # keep the rules-based findings
+        logger.exception("%s: risk matrix failed", label)
+        return HostEvaluation(drafts=drafts)
+    matrix_drafts = list(evaluation.findings) if standard is not None else []
+    containment = assess_containment(result.platform, registry)
+    if containment.requires_isolation and standard is not None:
+        # Kept out of the rules-based drafts: it must not change the gated pillars.
+        matrix_drafts.append(isolation_finding(containment))
+    return HostEvaluation(
+        drafts=drafts,
+        matrix_drafts=matrix_drafts,
+        matrix_ok=True,
+        matrix=evaluation.matrix.model_dump(mode="json"),
+        cnsa_status=evaluation.matrix.cnsa_approval,
+        requires_isolation=containment.requires_isolation,
+        isolation_reasons=containment.reasons or None,
+    )
+
+
+def build_finding(draft: FindingDraft) -> Finding:
+    """A Finding row for ``draft``, without its scan or host (the caller links them)."""
+    return Finding(
+        category=draft.category,
+        protocol=draft.protocol,
+        severity=draft.severity,  # derived from pqc_status, never chosen
+        pqc_status=draft.pqc_status,
+        title=draft.title,
+        description=draft.description,
+        algorithm=draft.algorithm,
+        recommendation=draft.recommendation,
+        evidence=draft.model_dump(mode="json")["evidence"],
+        source=draft.source,
+        matrix_pillar=draft.matrix_pillar,
+        threat_vector=draft.threat_vector,
+        csa_action_reference=draft.csa_action_reference[:160] or None,
+        finding_code=draft.finding_code,
+    )
+
+
 def _process_host(
     db: Session,
     scan_host: ScanHost,
@@ -238,43 +319,24 @@ def _process_host(
     standard: EvalStandard | None = None,
 ) -> None:
     host = scan_host.host
-    drafts: list[FindingDraft]
-    matrix_drafts: list[FindingDraft] = []
     scan_host.cnsa_status = CnsaTier.UNKNOWN
     if isinstance(result, Exception):
         # Logged without a traceback: collection errors are already sanitized.
         logger.warning("Scan %s: host %s failed: %s", scan_host.scan_id, host.address, result)
         scan_host.error = _describe(result)
         drafts = failure_findings(scan_host.error)
+        matrix_drafts: list[FindingDraft] = []
     else:
-        try:
-            drafts = [_with_source(d, result.sources) for d in evaluate_host(result, registry)]
-        except Exception as exc:  # one bad host must not fail the scan
-            logger.exception("Scan %s: evaluating %s failed", scan_host.scan_id, host.address)
-            scan_host.error = _describe(exc)
-            drafts = failure_findings(scan_host.error)
-        else:
-            try:
-                evaluation = evaluate_matrix(
-                    result,
-                    standard or EvalStandard.CNSA_2_0,
-                    rules=registry.select_platform(result.platform),
-                )
-            except Exception:  # keep the rules-based findings
-                logger.exception(
-                    "Scan %s: risk matrix for %s failed", scan_host.scan_id, host.address
-                )
-            else:
-                scan_host.matrix = evaluation.matrix.model_dump(mode="json")
-                scan_host.cnsa_status = evaluation.matrix.cnsa_approval
-                if standard is not None:
-                    matrix_drafts = evaluation.findings
-            containment = assess_containment(result.platform, registry)
-            scan_host.requires_isolation = containment.requires_isolation
-            scan_host.isolation_reasons = containment.reasons or None
-            if containment.requires_isolation and standard is not None:
-                # Kept out of the rules-based drafts: it must not change the gated pillars.
-                matrix_drafts.append(isolation_finding(containment))
+        evaluation = evaluate_result(
+            result, registry, standard, f"Scan {scan_host.scan_id}: host {host.address}"
+        )
+        scan_host.error = evaluation.error
+        drafts, matrix_drafts = evaluation.drafts, evaluation.matrix_drafts
+        if evaluation.matrix_ok:
+            scan_host.matrix = evaluation.matrix
+            scan_host.cnsa_status = evaluation.cnsa_status
+            scan_host.requires_isolation = evaluation.requires_isolation
+            scan_host.isolation_reasons = evaluation.isolation_reasons
             scan_host.snapshot = result.model_dump(mode="json")
             info = result.platform
             host.hostname = info.hostname
@@ -286,27 +348,11 @@ def _process_host(
             host.last_seen = _now()
 
     for draft in [*drafts, *matrix_drafts]:
-        db.add(
-            Finding(
-                scan_id=scan_host.scan_id,
-                host_id=host.id,
-                scan_host=scan_host,
-                category=draft.category,
-                protocol=draft.protocol,
-                severity=draft.severity,  # derived from pqc_status, never chosen
-                pqc_status=draft.pqc_status,
-                title=draft.title,
-                description=draft.description,
-                algorithm=draft.algorithm,
-                recommendation=draft.recommendation,
-                evidence=draft.model_dump(mode="json")["evidence"],
-                source=draft.source,
-                matrix_pillar=draft.matrix_pillar,
-                threat_vector=draft.threat_vector,
-                csa_action_reference=draft.csa_action_reference[:160] or None,
-                finding_code=draft.finding_code,
-            )
-        )
+        finding = build_finding(draft)
+        finding.scan_id = scan_host.scan_id
+        finding.host_id = host.id
+        finding.scan_host = scan_host
+        db.add(finding)
     # Gated pillars come from the rules-based findings only.
     statuses = pillar_statuses(drafts)
     scan_host.transport_status = statuses[FindingCategory.TRANSPORT]

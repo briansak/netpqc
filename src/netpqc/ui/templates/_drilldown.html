@@ -2,7 +2,7 @@
 <div class="drill">
   <header class="drill-head">
     <div>
-      <p class="crumb">Scan #{{ view.report.scan.id }} <span aria-hidden="true">›</span> Hosts <span aria-hidden="true">›</span> <span class="mono">{{ host.address }}</span></p>
+      <p class="crumb">{% if view.environment %}Environment{% else %}Scan #{{ view.report.scan.id }}{% endif %} <span aria-hidden="true">›</span> Hosts <span aria-hidden="true">›</span> <span class="mono">{{ host.address }}</span></p>
       <h3 class="drill-title"><span class="mono">{{ host.address }}</span> {{ badge(row.cells[0].badge) }}</h3>
       <p class="drill-sub">
         <span{% if not host.hostname %} class="muted"{% endif %}>{{ host.hostname or "No DNS name" }}</span>
@@ -26,6 +26,7 @@
     {% endif %}
   </header>
   {% if host.error %}<p class="drill-error">{{ icon("alert") }} <span class="mono">{{ host.error }}</span></p>{% endif %}
+  {% if row.latest_error %}<p class="drill-note">{{ icon("alert") }} <span>The newest scan could not reach this host (<span class="mono">{{ row.latest_error }}</span>). The data below comes from earlier scans; see where each part came from.</span></p>{% endif %}
 
   {% if row.support %}
   <section class="panel support-panel" id="{{ row.ident }}-support">
@@ -213,6 +214,28 @@
     <p class="muted">Nothing to remediate.</p>
     {% endif %}
   </section>
+
+  {% if row.provenance %}
+  <section class="panel" id="{{ row.ident }}-provenance">
+    <h3>{{ icon("layers") }} Where each part came from</h3>
+    <p class="muted">Each part is taken from the newest scan that observed it. Nothing expires; the age shows how old the data is.</p>
+    <div class="table-scroll">
+    <table class="basis">
+      <thead><tr><th scope="col">Part</th><th scope="col">Scan</th><th scope="col">Observed</th><th scope="col">Age</th></tr></thead>
+      <tbody>
+      {% for p in row.provenance %}
+      <tr>
+        <th scope="row">{{ p.label }}</th>
+        <td class="mono">#{{ p.scan_id }}</td>
+        <td>{{ p.observed }}</td>
+        <td>{{ p.age }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% endif %}
 
   <section class="panel" id="{{ row.ident }}-basis">
     <h3>{{ icon("radar") }} How each pillar was rated</h3>

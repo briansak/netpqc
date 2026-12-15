@@ -25,11 +25,19 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from netpqc.api.auth import require_api_key
+from netpqc.api.environments import candidate_scans, environment_out, environment_report
 from netpqc.api.report import build_report
 from netpqc.api.schemas import ScanSummary
-from netpqc.api.service import ScanNotFoundError, load_scan, summary_fields
+from netpqc.api.service import (
+    EnvironmentNotFoundError,
+    ScanNotFoundError,
+    load_environment,
+    load_environment_scans,
+    load_scan,
+    summary_fields,
+)
 from netpqc.db.session import get_session, new_session
-from netpqc.reports.html import render_report_fragment
+from netpqc.reports.html import render_environment_manage, render_report_fragment
 from netpqc.ui.events import (
     HEARTBEAT_SECONDS,
     MAX_STREAM_SECONDS,
@@ -154,6 +162,49 @@ def report_panel(scan_id: int, db: SessionDep) -> HTMLResponse:
     report = build_report(scan, ScanSummary.model_validate(summary_fields(scan)))
     return HTMLResponse(
         render_report_fragment(report),
+        headers={**SECURITY_HEADERS, "Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/ui/environments/{environment_id}/panel",
+    response_class=HTMLResponse,
+    dependencies=AUTH,
+    responses={200: {"content": {"text/html": {}}}},
+)
+def environment_panel(environment_id: int, request: Request, db: SessionDep) -> HTMLResponse:
+    """An environment's combined report as an HTML fragment."""
+    try:
+        environment = load_environment(db, environment_id)
+    except EnvironmentNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Environment not found") from None
+    report = environment_report(db, environment, request.app.state.rules)
+    return HTMLResponse(
+        render_report_fragment(report),
+        headers={**SECURITY_HEADERS, "Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/ui/environments/{environment_id}/manage",
+    response_class=HTMLResponse,
+    dependencies=AUTH,
+    responses={200: {"content": {"text/html": {}}}},
+)
+def environment_manage(environment_id: int, db: SessionDep) -> HTMLResponse:
+    """The screen to manage an environment: details, member scans, and scans to add."""
+    try:
+        environment = load_environment(db, environment_id)
+    except EnvironmentNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Environment not found") from None
+    scans = [
+        ScanSummary.model_validate(summary_fields(scan))
+        for scan in load_environment_scans(db, environment.id)
+    ]
+    return HTMLResponse(
+        render_environment_manage(
+            environment_out(db, environment), scans, candidate_scans(db, environment)
+        ),
         headers={**SECURITY_HEADERS, "Cache-Control": "no-store"},
     )
 

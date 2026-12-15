@@ -158,6 +158,23 @@ class Host(Base):
     scan_results: Mapped[list[ScanHost]] = relationship(back_populates="host")
 
 
+class Environment(Base):
+    """A named group of scans that together describe one environment.
+
+    Its report combines what each member scan saw of every host (see ``netpqc.environment``).
+    A scan belongs to at most one environment.
+    """
+
+    __tablename__ = "environments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    description: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    scans: Mapped[list[Scan]] = relationship(back_populates="environment")
+
+
 class Scan(Base):
     __tablename__ = "scans"
 
@@ -185,7 +202,15 @@ class Scan(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
+    # What the person who ran the scan wrote about it, e.g. "Building 2 closets, after the
+    # firmware upgrade". Helps to tell scans apart and to group them into an environment later.
+    description: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # The environment this scan is part of, if any (see Environment).
+    environment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("environments.id", ondelete="SET NULL"), index=True
+    )
 
+    environment: Mapped[Environment | None] = relationship(back_populates="scans")
     findings: Mapped[list[Finding]] = relationship(
         back_populates="scan", cascade="all, delete-orphan"
     )

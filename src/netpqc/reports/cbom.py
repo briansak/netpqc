@@ -554,8 +554,13 @@ def build_cbom(
     catalog: Catalog | None = None,
     serial_number: uuid.UUID | None = None,
     timestamp: datetime | None = None,
+    environment_id: int | None = None,
 ) -> dict[str, Any]:
-    """CycloneDX 1.6 CBOM (JSON object) for a scan loaded with its hosts."""
+    """CycloneDX 1.6 CBOM (JSON object) for a scan loaded with its hosts.
+
+    For an environment, pass its transient scan (see netpqc.environment) and its id:
+    the metadata then names the environment instead of a scan.
+    """
     catalog = catalog or default_catalog()
     standard = scan.eval_standard or EvalStandard.CNSA_2_0
     builder = _Builder(catalog, standard)
@@ -564,9 +569,14 @@ def build_cbom(
     metadata_properties = [
         _prop("csa_advisory_reference", advisory.id),
         _prop("evaluation_standard", standard.value),
-        _prop("scan_id", scan.id),
-        _prop("scan_status", scan.status.value),
     ]
+    if environment_id is None:
+        metadata_properties += [
+            _prop("scan_id", scan.id),
+            _prop("scan_status", scan.status.value),
+        ]
+    else:
+        metadata_properties.append(_prop("environment_id", environment_id))
     return {
         "$schema": SCHEMA_URL,
         "bomFormat": "CycloneDX",

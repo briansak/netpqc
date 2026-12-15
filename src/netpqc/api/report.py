@@ -18,6 +18,7 @@ from netpqc.api.schemas import (
     NOT_EVALUATED,
     CertificateTelemetry,
     ChainCertificateTelemetry,
+    EnvironmentReport,
     FleetSummary,
     HostTelemetry,
     IkeTelemetry,
@@ -574,11 +575,15 @@ def _cell(value: object) -> str:
 def report_to_csv(report: ScanReport) -> str:
     """One row per finding; hosts without findings get one row with empty finding columns.
 
-    The fleet summary is not repeated in the CSV; use the JSON format for it.
+    The fleet summary is not repeated in the CSV; use the JSON format for it. The first
+    column is ``scan_id``, or ``environment_id`` for an environment's report.
     """
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(CSV_COLUMNS)
+    columns = list(CSV_COLUMNS)
+    if isinstance(report, EnvironmentReport):
+        columns[0] = "environment_id"
+    writer.writerow(columns)
     for host in report.hosts:
         host_cells = [
             report.scan.id,

@@ -285,6 +285,15 @@ class ScanRequest(BaseModel):
     # credentials) for the hosts it matches. The most specific entry wins. Not stored.
     host_logins: list[HostLogin] = Field(default_factory=list, max_length=MAX_HOST_LOGINS)
     snmp: SnmpLogin | None = None
+    # Put the scan in this environment (see /environments). Default: none.
+    environment_id: int | None = Field(default=None, ge=1)
+    # A note to tell this scan from others, and to group it into an environment later.
+    description: str = Field(default="", max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def _clean_description(cls, value: str) -> str:
+        return clean_text(value)
 
     @model_validator(mode="after")
     def _check_host_logins(self) -> ScanRequest:
@@ -574,6 +583,21 @@ class ScanSummary(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     error: str | None
+    environment_id: int | None = None
+    description: str = ""
+
+
+class ScanUpdate(BaseModel):
+    """What can be changed on a scan after it was made: its description."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def _clean_description(cls, value: str) -> str:
+        return clean_text(value)
 
 
 class ScanDetail(ScanSummary):
@@ -862,3 +886,93 @@ class UpdateStatus(BaseModel):
     dependencies_changed: bool = False
     release_notes_url: str | None = None
     download_url: str | None = None
+
+
+# -- environments --------------------------------------------------------------
+
+
+def clean_text(value: str) -> str:
+    """A user's note: surrounding blanks removed, control characters refused."""
+    value = value.strip()
+    if any(ord(ch) < 32 for ch in value):
+        raise ValueError("control characters are not allowed")
+    return value
+
+
+class EnvironmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=64)
+    description: str = Field(default="", max_length=500)
+
+    @field_validator("name", "description")
+    @classmethod
+    def _stripped(cls, value: str) -> str:
+        return clean_text(value)
+
+    @field_validator("name")
+    @classmethod
+    def _named(cls, value: str) -> str:
+        if not value:
+            raise ValueError("a name is required")
+        return value
+
+
+class EnvironmentUpdate(BaseModel):
+    """Rename an environment or change its description; fields left out are kept."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("name", "description")
+    @classmethod
+    def _stripped(cls, value: str | None) -> str | None:
+        return None if value is None else clean_text(value)
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> EnvironmentUpdate:
+        if self.name is None and self.description is None:
+            raise ValueError("give a name or a description")
+        if self.name is not None and not self.name:
+            raise ValueError("a name is required")
+        return self
+
+
+class EnvironmentOut(BaseModel):
+    id: int
+    name: str
+    description: str
+    created_at: datetime
+    # Member scans, newest first.
+    scan_ids: list[int] = Field(default_factory=list)
+    # Distinct devices across the member scans.
+    host_count: int = 0
+
+
+class EnvironmentPart(BaseModel):
+    """Where one part of a host came from: the scan, and when it was rated."""
+
+    component: str
+    scan_id: int
+    observed_at: datetime
+    age_days: int
+
+
+class EnvironmentHost(ReportHost):
+    # Newest first, one entry per part of the snapshot that the host's data came from.
+    provenance: list[EnvironmentPart] = Field(default_factory=list)
+    # Every scan of this environment that rated the host.
+    scan_ids: list[int] = Field(default_factory=list)
+    # Set when the newest scan of the host failed and older data is used instead.
+    latest_error: str | None = None
+
+
+class EnvironmentReport(ScanReport):
+    """The combined report of an environment (see netpqc.environment)."""
+
+    environment: EnvironmentOut
+    # The member scans the report was built from, newest first.
+    scans: list[ScanSummary] = Field(default_factory=list)
+    hosts: list[EnvironmentHost]  # type: ignore[assignment]

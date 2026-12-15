@@ -1,0 +1,84 @@
+{# The screen that manages one environment: its details, its scans, and scans to add. #}
+{% set env = environment %}
+{% macro scan_row(id, description, status, host_count, created_at, targets, where) -%}
+{% set text = ["#" ~ id, description, targets | join(" "), where or ""] | join(" ") | lower %}
+<tr data-filter-text="{{ text }}">
+  <th scope="row" class="mono">#{{ id }}</th>
+  <td class="env-desc"><div class="env-desc-row">
+    <input type="text" id="scan-desc-{{ id }}" data-scan-desc="{{ id }}" value="{{ description }}" maxlength="500" autocomplete="off" placeholder="Add a description" aria-label="Description of scan #{{ id }}">
+    <button type="button" class="btn ghost btn-sm" data-scan-describe="{{ id }}">Save</button>
+  </div></td>
+  <td><span class="badge s-{{ status }}">{{ status }}</span></td>
+  <td class="num">{{ host_count }}</td>
+  <td class="muted">{{ time(created_at) }}</td>
+  <td class="mono muted env-targets" title="{{ targets | join(', ') }}">{{ targets | join(", ") }}</td>
+  {{ caller(id) }}
+</tr>
+{%- endmacro %}
+
+<section class="card env-manage" data-environment-id="{{ env.id }}" aria-labelledby="env-{{ env.id }}-manage">
+  <div class="env-head">
+    <button type="button" class="btn ghost" data-env-back="{{ env.id }}"><span aria-hidden="true">‹</span> Back to report</button>
+    <h2 id="env-{{ env.id }}-manage" class="kpi-title">{{ icon("layers") }} Manage environment</h2>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost" data-env-delete="{{ env.id }}" data-env-name="{{ env.name }}">{{ icon("x") }} Delete environment</button>
+  </div>
+  <form class="env-edit" data-env-edit="{{ env.id }}" novalidate>
+    <label for="env-{{ env.id }}-name">Name
+      <input id="env-{{ env.id }}-name" name="name" value="{{ env.name }}" required maxlength="64" autocomplete="off" spellcheck="false"></label>
+    <label for="env-{{ env.id }}-description">Description
+      <input id="env-{{ env.id }}-description" name="description" value="{{ env.description }}" maxlength="500" autocomplete="off" placeholder="What this environment covers"></label>
+    <button type="submit" class="btn primary">Save details</button>
+  </form>
+  <p class="hint">Every scan listed here adds to one picture of the environment: for each host, the newest data for each part wins. Removing a scan takes it out of the picture; the scan itself is kept.</p>
+</section>
+
+<section class="card env-manage" aria-labelledby="env-{{ env.id }}-members">
+  <div class="env-head">
+    <h2 id="env-{{ env.id }}-members" class="kpi-title">{{ icon("list") }} Scans in this environment <span class="mono">({{ scans | length }})</span></h2>
+    <span class="spacer"></span>
+    {% if scans %}<input type="search" class="env-filter" data-env-filter="env-{{ env.id }}-members-body" placeholder="Filter by number, description or target" aria-label="Filter the scans in this environment">{% endif %}
+  </div>
+  {% if scans %}
+  <div class="table-scroll">
+  <table class="env-table">
+    <thead><tr><th scope="col">Scan</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col">Hosts</th><th scope="col">Started</th><th scope="col">Targets</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+    <tbody id="env-{{ env.id }}-members-body">
+    {% for scan in scans %}
+    {% call(id) scan_row(scan.id, scan.description, scan.status.value, scan.host_count, scan.created_at, scan.targets, "") %}
+    <td><button type="button" class="btn ghost btn-sm" data-env-remove="{{ id }}" data-env-id="{{ env.id }}" aria-label="Remove scan #{{ id }} from {{ env.name }}">Remove</button></td>
+    {% endcall %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No scans yet. Add one from the list below, or pick this environment when you start a scan.</p>
+  {% endif %}
+</section>
+
+<section class="card env-manage" aria-labelledby="env-{{ env.id }}-others">
+  <div class="env-head">
+    <h2 id="env-{{ env.id }}-others" class="kpi-title">{{ icon("plus") }} Add scans <span class="mono">({{ candidates | length }})</span></h2>
+    <span class="spacer"></span>
+    {% if candidates %}<input type="search" class="env-filter" data-env-filter="env-{{ env.id }}-others-body" placeholder="Filter by number, description, target or environment" aria-label="Filter the scans that can be added">{% endif %}
+  </div>
+  <p class="hint">The newest scans that are not in this environment. A scan that is in another environment moves here. Add a description to a scan to find it again.</p>
+  {% if candidates %}
+  <div class="table-scroll">
+  <table class="env-table">
+    <thead><tr><th scope="col">Scan</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col">Hosts</th><th scope="col">Started</th><th scope="col">Targets</th><th scope="col">Now in</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+    <tbody id="env-{{ env.id }}-others-body">
+    {% for c in candidates %}
+    {% call(id) scan_row(c.id, c.description, c.status, c.host_count, c.created_at, c.targets, c.environment) %}
+    <td>{% if c.environment %}{{ c.environment }}{% else %}<span class="muted">none</span>{% endif %}</td>
+    <td><button type="button" class="btn btn-sm" data-env-add="{{ env.id }}" data-scan="{{ id }}" aria-label="Add scan #{{ id }} to {{ env.name }}">{{ icon("plus") }} Add</button></td>
+    {% endcall %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">There are no other scans to add.</p>
+  {% endif %}
+</section>

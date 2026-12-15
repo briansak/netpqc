@@ -1,3 +1,3 @@
 """netpqc: multi-vendor post-quantum cryptography readiness scanner."""
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
