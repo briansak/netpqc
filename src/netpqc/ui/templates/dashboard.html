@@ -46,6 +46,7 @@
       <li role="none"><button type="button" role="menuitem" data-export="json">JSON report <small>fleet summary and findings</small></button></li>
     </ul>
   </div>
+  <button type="button" class="btn" id="update-button" data-available="false" aria-haspopup="dialog">{{ icon("upgrade") }}<span class="dot" aria-hidden="true"></span><span id="update-button-text">Updates</span></button>
   <button type="button" class="btn icon-only" id="api-key-button" aria-label="API key">{{ icon("key") }}</button>
 </header>
 <main class="shell">
@@ -238,6 +239,30 @@
       </div>
     </div>
   </form>
+</dialog>
+
+<dialog id="update-dialog" class="narrow" aria-labelledby="update-title">
+  <div class="form">
+    <div class="dialog-head"><h2 id="update-title">{{ icon("upgrade") }} Updates</h2>
+      <button type="button" class="btn ghost icon-only" data-close aria-label="Close">{{ icon("x") }}</button></div>
+    <div class="dialog-body">
+      <dl class="update-facts">
+        <dt>Running</dt><dd class="mono" id="update-current">—</dd>
+        <dt>Newest release</dt><dd class="mono" id="update-latest">not checked</dd>
+      </dl>
+      <p class="hint" id="update-message" role="status" aria-live="polite"></p>
+      <p class="hint" id="update-links" hidden>
+        <a id="update-notes" target="_blank" rel="noopener noreferrer">What changed</a>
+        <span id="update-download-sep"> · </span>
+        <a id="update-download" target="_blank" rel="noopener noreferrer">Download the zip</a></p>
+      <p class="hint">Checking sends one request to GitHub (the project's tag list) and nothing about your scans or devices. Updating fast-forwards this git checkout to the release; it takes effect after you restart netpqc.</p>
+      <div class="actions">
+        <button type="button" class="btn ghost" data-close>Close</button>
+        <button type="button" class="btn" id="update-check">{{ icon("refresh") }} Check for updates</button>
+        <button type="button" class="btn primary" id="update-apply" hidden>{{ icon("upgrade") }} <span id="update-apply-text">Update</span></button>
+      </div>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="key-dialog" class="narrow" aria-labelledby="key-title">

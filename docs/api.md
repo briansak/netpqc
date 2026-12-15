@@ -129,6 +129,14 @@ header if authentication is disabled.)
   when the host was rated. The summary adds `hndl_exposed_hosts_count`,
   `tnfl_exposed_hosts_count`, `containment_candidates_count` and hosts per tier
   for each threat vector.
+- `GET /update` reports the running version and the last check (no network);
+  `POST /update/check` asks GitHub for the newest release (an unreachable GitHub is
+  reported in the body's `error`, not as an HTTP error); `POST /update/apply`
+  fast-forwards a git checkout to the release the last check found, and takes no
+  version or URL. `apply` answers `409` when it is not allowed (no newer release
+  known, not a git checkout, local changes or commits, a scan running, already updated)
+  and `403` when `NETPQC_UPDATE_CHECK=off`. All three need the API key. The new code runs
+  after a restart. See [Updates](dashboard.md#updates).
 - `POST /scans/ipam-sync` stages NetBox / Nautobot devices as targets; `PUT` /
   `GET` / `DELETE /ipam/{kind}` connect, list and disconnect the IPAM (see
   [IPAM targets](discovery.md#ipam-targets-netbox-nautobot)). Each finding

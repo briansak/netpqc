@@ -17,8 +17,8 @@ for any id, so it reveals nothing about which scans exist.
 
 - **Navigation bar.** Scan selector (updates the URL), a live status
   indicator, **New Scan**, **Connect IPAM** (it shows the connected IPAM, e.g.
-  "IPAM: NetBox"), **Export** (CBOM JSON, CSV, standalone HTML, JSON) and the API
-  key button.
+  "IPAM: NetBox"), **Export** (CBOM JSON, CSV, standalone HTML, JSON), **Updates**
+  (see [Updates](#updates)) and the API key button.
 - **New Scan.** Targets (IPs, CIDRs, DNS names, one per line) with discovery
   methods `tls_probe`, `ssh_probe`, `ikev2`, `redfish`, `model_driven` (NETCONF
   plus RESTCONF) and `lldp_crawl`, plus `ssh`, `snmp` and `ct_logs` under "More
@@ -152,3 +152,28 @@ stream polls the database once a second, sends a `: keep-alive` comment every
 curl -N -H "X-API-Key: $NETPQC_API_KEY" http://127.0.0.1:8000/scans/1/events
 curl -H "X-API-Key: $NETPQC_API_KEY" -OJ "http://127.0.0.1:8000/scans/1/report?format=html"
 ```
+
+## Updates
+
+The **Updates** button shows the running version and the newest release. It turns amber
+("Update available") when the last check found a newer one.
+
+- **Check for updates** lists the project's release tags on GitHub: one request, with
+  `git ls-remote` when git is installed (the same route an update uses), else the GitHub API.
+  It sends no host names, scan data or settings, only your address to GitHub. Nothing else in
+  netpqc contacts GitHub after the first install, so the check happens only when you click it.
+  Set `NETPQC_UPDATE_CHECK=auto` to also check when the dashboard opens, at most once a day.
+  `NETPQC_UPDATE_CHECK=off` removes the check and the update (see
+  [Update checks](configuration.md#update-checks)).
+- **Update to X** appears when the copy is a git checkout and can be moved to the release
+  safely. It asks for a second click, then fast-forwards the checkout to the release's tag.
+  It never merges: local commits or edits to tracked files stop it, and the dialog says why.
+  A scan in progress also stops it. It needs an API key, or `netpqc serve --no-auth`.
+- **Restart afterwards.** The server keeps running the old code until you stop it
+  (Ctrl+C) and run `./netpqc` again, which reinstalls changed dependencies and migrates the
+  database. A restart ends a running scan.
+- **Zip or package installs** are shown the release notes and a download link instead of an
+  update button.
+
+A release tag is not signed, so an update trusts the GitHub repository exactly as `git pull`
+does. The release's `pyproject.toml` must name the tag's version, or the update is refused.

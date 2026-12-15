@@ -658,6 +658,12 @@ textarea.secret-text:focus { -webkit-text-security: none; }
 #ipam-button[data-connected="true"] { border-color: rgb(var(--emerald-500) / 50%); }
 #ipam-button .dot { display: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--emerald-400); }
 #ipam-button[data-connected="true"] .dot { display: inline-block; }
+#update-button .dot { display: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--amber-400); }
+#update-button[data-available="true"] { border-color: rgb(var(--amber-500) / 50%); }
+#update-button[data-available="true"] .dot { display: inline-block; }
+.update-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0; font-size: 0.85rem; }
+.update-facts dt { color: var(--muted); }
+.update-facts dd { margin: 0; }
 .staged table { font-size: 0.8rem; }
 .staged th, .staged td { padding: 0.4rem 0.5rem; }
 

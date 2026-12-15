@@ -1,5 +1,6 @@
 /* NetPQC dashboard: API key handling, scan selector and history (/scans/{id}),
- * the New Scan modal (with "Pull hosts from IPAM"), the Connect IPAM modal, exports,
+ * the New Scan modal (with "Pull hosts from IPAM"), the Connect IPAM modal, the Updates
+ * modal (check for a newer release, update a git checkout), exports,
  * and live progress over SSE (read with
  * fetch, because EventSource cannot send the X-API-Key header). Data is inserted
  * with textContent only; the one HTML insertion is the report panel, which the
@@ -18,6 +19,7 @@
     filters: [],
     ipam: [],
     pulled: {},
+    update: null,
   };
   var KIND_LABELS = { netbox: "NetBox", nautobot: "Nautobot" };
 
@@ -955,6 +957,115 @@
     return match ? Number(match[1]) : null;
   }
 
+  /* -- updates -------------------------------------------------------------------- */
+
+  var UPDATE_STALE_MS = 24 * 60 * 60 * 1000;
+
+  // The server builds these from the repository name; only ever link to github.com.
+  function githubLink(node, url) {
+    var ok = typeof url === "string" && url.indexOf("https://github.com/") === 0;
+    if (ok) node.setAttribute("href", url);
+    else node.removeAttribute("href");
+    return ok;
+  }
+
+  function updateMessage(info) {
+    if (info.mode === "off") return "Update checks are turned off on this server (NETPQC_UPDATE_CHECK=off).";
+    if (info.applied_version) {
+      return (
+        "Updated to " + info.applied_version + ". Restart netpqc to run it: press Ctrl+C in its terminal, then " +
+        "start it again with ./netpqc. A restart ends any scan in progress." +
+        (info.dependencies_changed ? " The launcher installs the changed dependencies on that start." : "")
+      );
+    }
+    if (info.error) return info.error;
+    if (info.update_available) {
+      if (info.can_apply) return "Version " + info.latest_version + " is available.";
+      return (
+        "Version " + info.latest_version + " is available, but it cannot be installed from here: " +
+        (info.apply_blocked_reason || "unknown reason") + "."
+      );
+    }
+    if (info.latest_version) return "This is the newest release (checked " + formatTime(info.checked_at) + ").";
+    return "Not checked yet.";
+  }
+
+  function renderUpdate() {
+    var info = state.update;
+    if (!info) return;
+    var pending = !!info.applied_version;
+    var available = info.update_available && !pending;
+    $("update-button").setAttribute("data-available", String(available || pending));
+    $("update-button-text").textContent = pending ? "Restart needed" : available ? "Update available" : "Updates";
+    $("update-current").textContent = info.current_version;
+    $("update-latest").textContent = info.latest_version || "not checked";
+    $("update-message").textContent = updateMessage(info);
+    var off = info.mode === "off";
+    $("update-check").hidden = off;
+    var apply = $("update-apply");
+    apply.hidden = !info.can_apply;
+    apply.removeAttribute("data-armed");
+    $("update-apply-text").textContent = "Update to " + (info.latest_version || "");
+    var links = $("update-links");
+    var notes = githubLink($("update-notes"), info.update_available ? info.release_notes_url : null);
+    var zip = githubLink($("update-download"), info.update_available && !info.can_apply ? info.download_url : null);
+    $("update-notes").hidden = !notes;
+    $("update-download").hidden = !zip;
+    $("update-download-sep").hidden = !(notes && zip);
+    links.hidden = !(notes || zip);
+  }
+
+  async function loadUpdate() {
+    try {
+      state.update = await (await request("/update")).json();
+    } catch (err) {
+      return; // the dialog stays on "Updates"; a missing key is asked for by the other requests
+    }
+    renderUpdate();
+    var info = state.update;
+    if (info.mode !== "auto" || info.applied_version) return;
+    var checked = info.checked_at ? Date.parse(info.checked_at) : NaN;
+    if (isNaN(checked) || Date.now() - checked > UPDATE_STALE_MS) checkUpdate(true);
+  }
+
+  async function checkUpdate(quiet) {
+    var button = $("update-check");
+    button.disabled = true;
+    try {
+      state.update = await (await request("/update/check", { method: "POST" })).json();
+      renderUpdate();
+      if (!quiet && state.update.error) toast(state.update.error, true);
+    } catch (err) {
+      if (!quiet) toast(err.message || String(err), true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  // Two clicks: the first arms the button, so one stray click cannot replace the code.
+  async function applyUpdate() {
+    var info = state.update;
+    var button = $("update-apply");
+    if (!info || !info.can_apply) return;
+    if (!button.hasAttribute("data-armed")) {
+      button.setAttribute("data-armed", "");
+      $("update-apply-text").textContent = "Click again to update to " + info.latest_version;
+      return;
+    }
+    button.disabled = true;
+    try {
+      state.update = await (await request("/update/apply", { method: "POST" })).json();
+      renderUpdate();
+      toast("Updated to " + state.update.applied_version + ". Restart netpqc to run it.");
+    } catch (err) {
+      renderUpdate();
+      $("update-message").textContent = err.message || String(err);
+      toast(err.message || String(err), true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function closeMenu() {
     $("export-list").hidden = true;
     $("export-button").setAttribute("aria-expanded", "false");
@@ -974,7 +1085,7 @@
     });
     $("api-key-button").addEventListener("click", function () {
       askForKey("Enter the X-API-Key for this server.").then(function (saved) {
-        if (saved) loadScans().then(loadIpam);
+        if (saved) loadScans().then(loadIpam).then(loadUpdate);
       });
     });
 
@@ -984,6 +1095,15 @@
     $("ipam-button").addEventListener("click", function () {
       $("ipam-dialog").showModal();
     });
+    $("update-button").addEventListener("click", function () {
+      renderUpdate();
+      $("update-dialog").showModal();
+    });
+    $("update-check").addEventListener("click", function () {
+      checkUpdate(false);
+    });
+    $("update-apply").addEventListener("click", applyUpdate);
+    $("update-dialog").addEventListener("close", renderUpdate);
     $("pull-connect").addEventListener("click", function () {
       $("ipam-dialog").showModal();
     });
@@ -1072,7 +1192,7 @@
     loadScans().then(function (scans) {
       var id = initial || (scans.length ? scans[0].id : null);
       if (id) selectScan(id, false);
-    }).then(loadIpam);
+    }).then(loadIpam).then(loadUpdate);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

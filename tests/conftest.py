@@ -99,6 +99,8 @@ def make_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Cli
     for name in (
         "NETPQC_API_KEYS",
         "NETPQC_LOCAL_ONLY",
+        "NETPQC_UPDATE_CHECK",
+        "NETPQC_UPDATE_REPO",
         "NETPQC_SNMP_USERNAME",
         "NETPQC_SNMP_COMMUNITY",
         "NETPQC_NETBOX_URL",

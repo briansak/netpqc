@@ -70,6 +70,7 @@ from netpqc.api.service import (
     summary_fields,
     sync_ipam,
 )
+from netpqc.api.update import router as update_router
 from netpqc.collectors import DeviceCredentials
 from netpqc.db.models import Scan, ScanHost, ScanStatus
 from netpqc.db.session import get_session, init_db, new_session
@@ -86,6 +87,7 @@ from netpqc.rules import RulesLoader
 from netpqc.runner import run_scan
 from netpqc.ui.routes import ScanPageMiddleware
 from netpqc.ui.routes import router as ui_router
+from netpqc.updates import UpdateService
 
 logger = logging.getLogger(__name__)
 
@@ -107,12 +109,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.ipam_connections = IpamConnections()
     # (kind or None) -> IpamSource, or None when no IPAM is connected or configured.
     app.state.ipam_client_factory = app.state.ipam_connections.client
+    # Release check and git-checkout update (see netpqc.updates). Updating from the dashboard
+    # needs a key or loopback-only mode, so an open API cannot replace the code it runs.
+    app.state.updates = UpdateService.from_environment(
+        secured=bool(app.state.api_keys) or app.state.local_only
+    )
     yield
 
 
 app = FastAPI(title="netpqc", version=__version__, lifespan=lifespan)
 # Dashboard at / (and /scans/{id} for browsers), report panel, SSE progress.
 app.include_router(ui_router)
+app.include_router(update_router)
 app.add_middleware(ScanPageMiddleware)
 # Outermost: refuses non-loopback Host / cross-origin requests when NETPQC_LOCAL_ONLY is set.
 app.add_middleware(LocalOnlyMiddleware)

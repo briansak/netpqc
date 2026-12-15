@@ -844,3 +844,21 @@ class ScanReport(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     version: str
+
+
+class UpdateStatus(BaseModel):
+    """Where this server stands against the newest release (see ``netpqc.updates``)."""
+
+    mode: Literal["manual", "auto", "off"]
+    current_version: str
+    latest_version: str | None = None
+    update_available: bool
+    checked_at: datetime | None = None
+    error: str | None = None
+    can_apply: bool
+    apply_blocked_reason: str | None = None
+    # Set once the checkout has moved to a newer release; the server still runs the old code.
+    applied_version: str | None = None
+    dependencies_changed: bool = False
+    release_notes_url: str | None = None
+    download_url: str | None = None

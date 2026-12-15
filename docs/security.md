@@ -42,6 +42,15 @@
   so keep that allowlist to networks you are authorized to scan.
 - **`ct_logs` sends your domain names to a third party** (crt.sh). It is off
   unless `NETPQC_ALLOW_CT_LOOKUPS=true`.
+- **The Updates dialog contacts GitHub, and an update replaces the code the server runs.**
+  A check sends one request for the project's tag list (nothing about scans or devices) and
+  runs only when someone clicks it, or daily with `NETPQC_UPDATE_CHECK=auto`. An update is
+  limited to a git checkout, to the tag the server's own check found (the request names no
+  version), to `https://github.com/<repo>.git` with no stored credentials, to a fast-forward
+  (local commits and edits stop it), and to a release whose `pyproject.toml` names the tag's
+  version. It needs an API key or `--no-auth` (loopback only) and no scan running. A tag is
+  not signed, so this trusts the GitHub repository as `git pull` does. Turn it all off with
+  `NETPQC_UPDATE_CHECK=off`, for example on a server that is updated by a deployment process.
 - **`ikev2` sends IKE_SA_INIT requests** (up to `NETPQC_IKE_MAX_EXCHANGES` per
   host) to UDP 500/4500. VPN gateways log these, and IDS/IPS may flag them as
   IKE scanning: tell the firewall team before you run it.

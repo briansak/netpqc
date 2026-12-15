@@ -163,6 +163,20 @@ scan itself is marked completed only after that thread has ended. A collector
 for another vendor that does not implement `abort()` runs until its library's
 own timeouts end it.
 
+## Update checks
+
+The dashboard's **Updates** button asks GitHub for the newest release (see
+[Updates](dashboard.md#updates)).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NETPQC_UPDATE_CHECK` | `manual` | `manual`: check only when someone clicks **Check for updates**. `auto`: also check when the dashboard opens, at most once a day. `off`: no check and no update; the API answers `403` |
+| `NETPQC_UPDATE_REPO` | `briansak/netpqc` | The GitHub `owner/name` to check and update from (for a fork). Only github.com is supported |
+
+A value other than these three stops the server at startup, as a bad `NETPQC_API_KEYS` does.
+Behind a proxy, set `HTTPS_PROXY` (and, for git, your usual `http.*` settings); the check and
+the update use the same route.
+
 ## SNMP (optional)
 
 `./netpqc setup --extras snmp` (or `pip install "netpqc[snmp]"`) adds pysnmp. SNMP is then used for vendor

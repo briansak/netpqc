@@ -80,7 +80,7 @@ flowchart LR
 |---|---|
 | **Platform** | macOS or Linux. A Windows launcher exists but has not been run on Windows. |
 | **Python** | 3.11, 3.12 or 3.13, or [uv](https://docs.astral.sh/uv/), which fetches one for you |
-| **Network** | Internet access for the first install only. Scans contact only your targets; Certificate Transparency lookups (crt.sh) are off unless you turn them on. |
+| **Network** | Internet access for the first install. Scans contact only your targets; Certificate Transparency lookups (crt.sh) are off unless you turn them on. The dashboard's **Updates** button contacts GitHub, only when you click it (`NETPQC_UPDATE_CHECK=off` removes it). |
 | **Credentials** | None for the probes. A read-only account for Cisco CLI collection, a non-root account for Linux login, or a NETCONF/RESTCONF account on vendors that offer them. |
 
 ## Quick start
@@ -104,7 +104,7 @@ output.
 ./netpqc setup --extras snmp,postgres      # optional parts
 ```
 
-Updating is `git pull` and `./netpqc`. Removing is deleting the folder.
+Updating is `git pull` and `./netpqc`, or the dashboard's **Updates** button (it checks for a newer release and, in a git clone, updates to it; then restart). Removing is deleting the folder.
 Details and troubleshooting: [Installation](docs/install.md).
 
 ## Security model

@@ -6,6 +6,19 @@ All notable changes to netpqc are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-15
+
+### Added
+
+- An **Updates** button in the dashboard. It shows the running version, checks GitHub for a
+  newer release when you click **Check for updates**, and in a git checkout updates to it: a
+  fast-forward to the release tag, limited to the tag the server's own check found, refused
+  when the checkout has local commits or edits or a scan is running, and available only with an
+  API key or `--no-auth`. The new code runs after a restart. Zip and package installs get the
+  release notes and a download link. `NETPQC_UPDATE_CHECK` is `manual` (default), `auto`
+  (also check on opening, at most daily) or `off`. New routes: `GET /update`,
+  `POST /update/check` and `POST /update/apply`.
+
 ## [0.1.3] - 2026-12-14
 
 ### Changed

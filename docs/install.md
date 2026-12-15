@@ -51,7 +51,13 @@ from, unless `NETPQC_DATABASE_URL` says otherwise.
 
 **Updating.** With a clone, `git pull`. With a zip, unpack the new version over the old
 folder (keep `netpqc.db`, `.env` and `.venv`). The next `./netpqc` refreshes the
-dependencies if they changed.
+dependencies if they changed, and the database is migrated when the server starts.
+
+From the dashboard, **Updates** shows the running version, checks for a newer release on
+GitHub and, in a git clone, updates to it. See [Updates](dashboard.md#updates). Restart
+netpqc afterwards (Ctrl+C, then `./netpqc`): the new code runs only after a restart, and a
+restart ends any scan in progress. A zip or package install is told where to download the
+release; it never updates itself.
 
 **Removing.** Delete the folder. Nothing is installed anywhere else. To rebuild the
 environment from scratch, delete `.venv` and run `./netpqc` again.
